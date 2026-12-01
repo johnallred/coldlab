@@ -1,0 +1,22 @@
+#!/bin/sh
+# Remove AI-tool attribution from a commit message before the commit is made.
+#
+# Claude Code adds a "Co-Authored-By: Claude ..." trailer, a "Claude-Session:"
+# link and a "Generated with Claude Code" line by default, and GitHub then lists
+# the co-author as a contributor to the repository. The repository owner wants
+# every commit attributed to him alone. Claude Code's own `attribution` setting
+# is the first line of defense; this hook is the one that does not depend on a
+# tool honoring its settings. Enabled per clone with:
+#
+#   git config core.hooksPath .githooks
+#
+# tests/test_no_ai_attribution.py (harness/tests in coldlab) checks the history
+# in CI, which catches a commit made on a clone where the hook is not enabled.
+
+msg_file="$1"
+# Only whole trailer lines, matched from the start of the line, so a message
+# that merely mentions one of them keeps its text.
+cleaned=$(grep -v -i -E '^[[:space:]]*(co-authored-by:.*(claude|anthropic)|claude-session:)|^[^[:alnum:]]*generated with \[claude code\]' "$msg_file")
+# $(...) drops trailing newlines, which also drops the blank lines the removed
+# trailers leave behind.
+printf '%s\n' "$cleaned" > "$msg_file"

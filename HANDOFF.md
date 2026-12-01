@@ -16,4 +16,5 @@ NEXT (John): deploy the coldlab-learner stack, then python -m harness.sandbox (R
 NEXT: first real promotion and sandbox run, then fieldguide marks lab-publishing and sandbox-guardrails full.
 WHY: seven claims rotted in a day (phase status, figure list, prompt, two medians, a comment, a hand scrub); each is now generated or deleted.
 WHY: deploy uses separate build/deploy jobs with per-attempt artifact names (actions/deploy-pages#451).
-Commit messages: no Co-Authored-By or Claude-Session trailers.
+OPEN: harness/tests/test_tolerance.py test_the_real_record_says_wait fails now that health.jsonl spans 7+ days of scheduled runs; the test pins a point-in-time state.
+ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).
