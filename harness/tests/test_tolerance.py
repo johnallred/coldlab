@@ -144,13 +144,29 @@ class TestRender(unittest.TestCase):
 
 
 class TestAgainstTheRealRecord(unittest.TestCase):
-    def test_the_real_record_says_wait(self):
+    """The tool runs on the record the nightly workflow keeps appending to.
+
+    This test used to assert the record's verdict: WAIT, with fewer than seven
+    distinct days. That was true when it was written and stopped being true on
+    the seventh nightly run, and because this suite runs at the start of the
+    nightly workflow, the failing assertion stopped the lab from running and so
+    from recording the observations the verdict was waiting for. A test that
+    reads a growing record checks the rule, never the record's current state.
+    """
+
+    def test_the_real_record_gets_the_verdict_its_counts_call_for(self):
         from harness.report import load_records
         records = load_records(tolerance.ROOT / "health" / "health.jsonl")
         assessment = tolerance.assess(records)
-        self.assertEqual(assessment.verdict, tolerance.WAIT)
-        # Three observations, all from one day, which is the honest state.
-        self.assertLess(assessment.days, 7)
+        criterion = checks.REDRIVE_PROMOTION
+        self.assertTrue(assessment.observations, "the record has no redrive timings")
+        short = (len(assessment.observations) < criterion["min_observations"]
+                 or assessment.days < criterion["min_distinct_days"])
+        if short:
+            self.assertEqual(assessment.verdict, tolerance.WAIT)
+        else:
+            self.assertIn(assessment.verdict, (tolerance.PROMOTE, tolerance.RETIRE))
+        self.assertTrue(assessment.reasons, "a verdict with no stated reason")
 
 
 if __name__ == "__main__":

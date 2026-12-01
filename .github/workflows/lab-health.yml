@@ -57,6 +57,7 @@ jobs:
         run: python -m unittest discover -s harness/tests -t .
 
       - uses: aws-actions/configure-aws-credentials@v6
+        id: creds
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-2
@@ -70,9 +71,13 @@ jobs:
         run: python -m harness.run
 
       # The harness tears down in a `finally`, but a killed process has no
-      # `finally`. This covers a timeout or a cancellation.
+      # `finally`. This covers a timeout or a cancellation. Only once
+      # credentials were configured: before that this run cannot have deployed
+      # anything, and on 2026-11-30, when the harness tests failed first, the
+      # step ran with no credentials and failed, adding a second red step to a
+      # run that had only one problem.
       - name: Safety teardown
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.creds.outcome == 'success'
         run: |
           cd infra
           cdk destroy --force || true

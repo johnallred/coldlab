@@ -6,7 +6,7 @@ DONE: health page (harness/site.py, pages.yml) with "What happened" notes from h
 DONE: publishing by version (harness/publish.py): promote after 3 consecutive passes on that exact content, rollback recorded.
 DONE: learner sandbox (learner-role.yaml, lab/sqs-retry/sandbox.yaml, harness/sandbox.py via the IAM policy simulator); RUNBOOK Step 13.
 DONE: identifiers scrubbed from repo and history; account number is a placeholder; setup is portable (no Mac or personal paths).
-OPEN: 3 observations on 1 day; criterion wants 10 across 7. A scheduled task on 2026-11-30 reports promote, retire or wait.
+OPEN: redrive tolerance WAIT at 9 observations over 7 days (10 needed); spread 25% of median, under the 50% retire line. The next nightly decides; scheduled report 2026-12-02 02:00 UTC.
 OPEN: receive count across a redrive is not determinate (5, then 4, 4, 4); advisory retired, the floor gates.
 OPEN: no cold-start test of this repo, the thing it preaches.
 OPEN: warm stack would cut the dominant cost but delete the teardown check that found the stale tag index; deliberately unresolved.
@@ -16,5 +16,5 @@ NEXT (John): deploy the coldlab-learner stack, then python -m harness.sandbox (R
 NEXT: first real promotion and sandbox run, then fieldguide marks lab-publishing and sandbox-guardrails full.
 WHY: seven claims rotted in a day (phase status, figure list, prompt, two medians, a comment, a hand scrub); each is now generated or deleted.
 WHY: deploy uses separate build/deploy jobs with per-attempt artifact names (actions/deploy-pages#451).
-OPEN: harness/tests/test_tolerance.py test_the_real_record_says_wait fails now that health.jsonl spans 7+ days of scheduled runs; the test pins a point-in-time state.
+FIXED (2026-11-30): test_the_real_record_says_wait pinned the record's state and, run at the start of the nightly, failed it (run 46527683547) so no lab ran; now checks the rule. Safety teardown only runs once credentials were configured.
 ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).
