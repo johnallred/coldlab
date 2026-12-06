@@ -40,11 +40,11 @@ publishes its own, on its own Pages site), generated from the same record as
 the figures below.
 
 <!-- health:start -->
-- Runs: **15**
-- Pass rate: **87%** (13 of 15)
-- Median duration: **453s**
+- Runs: **16**
+- Pass rate: **88%** (14 of 16)
+- Median duration: **457s**
 - Checks that have both passed and failed: `run.completed`
-- Redrive tolerance: **promote** (13 observations across 11 days, band 66-235s)
+- Redrive tolerance: **promote** (14 observations across 12 days, band 66-235s)
 
 Generated from [`health/health.jsonl`](health/health.jsonl) by `python -m harness.report`. Full table in [`health/HEALTH.md`](health/HEALTH.md).
 <!-- health:end -->
