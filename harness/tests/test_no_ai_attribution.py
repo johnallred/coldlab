@@ -17,8 +17,12 @@ import subprocess
 import unittest
 from pathlib import Path
 
+# The repository root is where the hook lives. Looking for `.git` instead
+# found nothing in a copy without history, such as the cold-start sandbox,
+# and walked up to `/`, so the hook test failed there while passing in every
+# real checkout.
 ROOT = Path(__file__).resolve().parent
-while ROOT != ROOT.parent and not (ROOT / ".git").exists():
+while ROOT != ROOT.parent and not (ROOT / ".githooks").exists():
     ROOT = ROOT.parent
 
 TRAILER = re.compile(
