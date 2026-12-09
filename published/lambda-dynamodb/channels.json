@@ -1,0 +1,25 @@
+{
+  "lab": "lambda-dynamodb",
+  "prod": {
+    "version": "6a402782293a",
+    "promoted_at": "2026-12-09T19:31:06+00:00",
+    "evidence": [
+      "2026-12-09T18:49:44+00:00",
+      "2026-12-09T19:10:20+00:00",
+      "2026-12-09T19:22:50+00:00"
+    ],
+    "reason": "3 consecutive passing runs"
+  },
+  "history": [
+    {
+      "version": "6a402782293a",
+      "promoted_at": "2026-12-09T19:31:06+00:00",
+      "evidence": [
+        "2026-12-09T18:49:44+00:00",
+        "2026-12-09T19:10:20+00:00",
+        "2026-12-09T19:22:50+00:00"
+      ],
+      "reason": "3 consecutive passing runs"
+    }
+  ]
+}
