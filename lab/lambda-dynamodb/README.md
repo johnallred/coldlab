@@ -4,10 +4,10 @@ A sixty-minute lab: a DynamoDB table, two Lambda functions, a deliberate
 `AccessDenied` fixed with a one-action policy, and a conditional write that
 stops a retry from overwriting data. The lab itself is [`lab.md`](lab.md).
 
-**Status: not yet run in AWS.** Every expected value in
-[`expected.yaml`](expected.yaml) is derived, not measured. The harness tests
-it offline against a fake; the first real run is what will say whether it
-works.
+**Status: one passing run in AWS (2026-12-09), after three that failed.** The
+failures all timed out waiting for a new IAM permission to reach a running
+function; the passing run waited 314 seconds for it. It joins the nightly
+schedule after three passes against one version.
 
 | File | What it is |
 |---|---|

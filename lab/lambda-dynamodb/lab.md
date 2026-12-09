@@ -221,19 +221,28 @@ aws lambda update-function-configuration --region "$REGION" --function-name "$PR
 aws lambda wait function-updated-v2 --region "$REGION" --function-name "$PREFIX-list-tasks"
 ```
 
-Do not take this step as the whole story yet. The first three automated runs
-of this lab were refused for three minutes after the grant with exactly the
-right policy attached, and the third did make this change. Why is still
-being measured; this paragraph will say once it is known.
+Then expect to wait, longer than feels reasonable. On the first run of this
+lab that passed, the function was still refused for about five minutes after
+the policy was attached and the instances replaced, and then it worked. The
+earlier runs gave up after three minutes and looked exactly like a wrong
+policy: the error still says no identity-based policy allows the action,
+while the policy that allows it is right there. IAM documents that its
+changes take time to reach everywhere they are checked, and that is the
+likeliest cause; one passing run does not say how long the wait usually is.
+Every run's figure goes into the health record, so this paragraph will not
+repeat one. It is the most useful thing in this task to have seen once.
 
-IAM changes are also eventually consistent, so the next invocation can still
-be refused for a few seconds:
+So check the policy you wrote (`aws iam get-role-policy --role-name
+"$READER_ROLE_NAME" --policy-name AllowQuery`), and if it is right, wait and
+try again rather than widening it:
 
 ```bash
 # step: wait for the new permission to take effect
 # harness waits for: list_tasks_allowed (timeout 600s)
-sleep 15
+sleep 300
 ```
+
+If the next step still shows `FunctionError`, wait a minute and run it again.
 
 ```bash
 # step: list tasks after the fix

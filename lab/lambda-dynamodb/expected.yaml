@@ -1,14 +1,16 @@
 # Observable results for the Lambda and DynamoDB lab.
 #
-# NOTHING IN THIS FILE HAS BEEN MEASURED YET. Every value is tagged `derived`:
-# it follows from the lab's own code and from AWS documentation, and the
-# reasoning is written beside it so it can be checked. The SQS lab's first hand
-# run proved twice that a template does not predict behavior, so treat each
-# value here as a claim waiting for its first run. When a run confirms one,
-# change its tag to `measured` and add the date.
+# Values tagged `measured` were read off the first passing run, CI run
+# 48374903337 on 2026-12-09, in us-east-2. Values tagged `derived` follow from
+# the lab's code or AWS documentation and have not been contradicted by a run.
+#
+# The template predicted every value here correctly and still the first three
+# runs failed: none of them said how long a new IAM permission takes to reach a
+# running function. The passing run waited 314s. That figure lives in
+# health/lambda-dynamodb/health.jsonl, not here, because one run is not a band.
 
 lab: lambda-dynamodb
-measured_on: null
+measured_on: 2026-12-09
 measured_against:
   stack: ColdlabLambdaDdb
   region: us-east-2
@@ -16,26 +18,27 @@ measured_against:
 
 objectives:
   store_and_read:
-    # derived: two put-item calls for userId u1, then a COUNT query on u1.
+    # measured: Count 2.
     query_count: 2
 
   function_writes:
-    # derived: add_task.py returns this for a new key.
+    # measured: {"status": "created", "taskId": "t3"}, no FunctionError.
     status: created
     function_error: null
 
   diagnose_access_denied:
-    # derived: the reader role allows GetItem and not Query, and list_tasks.py
-    # does not catch the error, so Lambda reports an unhandled function error.
+    # measured: FunctionError Unhandled. The reader role allows GetItem and
+    # not Query, and list_tasks.py does not catch the error.
     # The error type an uncaught botocore error reports is not asserted, only
     # that the message names the refused operation.
     function_error: Unhandled
     message_contains: AccessDeniedException
-    # derived: the uncaught error is written to the function's log.
+    # measured: 14 matching events by the time the step ran; the floor is what
+    # the lab teaches, not the count.
     log_events_at_least: 1
 
   least_privilege_fix:
-    # derived: t1 and t2 from the command line, t3 from the function.
+    # measured: t1 and t2 from the command line, t3 from the function.
     count: 3
     task_ids: [t1, t2, t3]
     # derived: the policy the lab tells the learner to attach. The checker
@@ -44,16 +47,16 @@ objectives:
     policy_resources: 1
 
   conditional_write:
-    # derived: a plain PutItem replaces an item with the same key and reports
-    # nothing, which is the behavior the task exists to show.
+    # measured: created, duplicate, created. A plain PutItem replaced the item
+    # silently, which is the behavior the task exists to show.
     starter_repeat_status: created
     # derived: PutItem with attribute_not_exists(taskId) fails with
     # ConditionalCheckFailedException when the key exists, which the changed
     # function reports as a duplicate.
     safe_repeat_status: duplicate
     safe_new_status: created
-    # derived: the duplicate write is refused, so the title stays the one
-    # written by the starter code's repeat.
+    # measured: the duplicate write was refused; the stored title is the one
+    # the starter code's repeat wrote.
     stored_title: Call the vet about the cat
 
 teardown:
