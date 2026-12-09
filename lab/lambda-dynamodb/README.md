@@ -25,10 +25,10 @@ after three passing runs against one version.
 ## Health
 
 <!-- health:start -->
-- Runs: **3**
-- Pass rate: **0%** (0 of 3)
-- Median duration: **330s**
-- No check has both passed and failed
+- Runs: **4**
+- Pass rate: **25%** (1 of 4)
+- Median duration: **333s**
+- Checks that have both passed and failed: `objective.conditional_write`, `objective.least_privilege_fix`, `run.completed`
 
 Generated from [`../../health/lambda-dynamodb/health.jsonl`](../../health/lambda-dynamodb/health.jsonl) by `python -m harness.report`. Full table in [`../../health/lambda-dynamodb/HEALTH.md`](../../health/lambda-dynamodb/HEALTH.md).
 <!-- health:end -->
