@@ -13,8 +13,8 @@ OPEN: warm stack would cut the dominant cost but delete the teardown check that 
 FINDING: CDK's CloudFormation execution role is AdministratorAccess; the learner boundary does not cover the deployer.
 NEXT (John): push 59f1ad4 and d7c5678; confirm Pages is on (Source: GitHub Actions).
 NEXT (John): deploy the coldlab-learner stack, then python -m harness.sandbox (RUNBOOK Step 13).
-NEXT: first real promotion and sandbox run, then fieldguide marks lab-publishing and sandbox-guardrails full.
+NEXT: first promotion is on record (e8f67309ee66, 2026-11-27); run the learner sandbox check (RUNBOOK Step 13) so fieldguide can mark sandbox-guardrails full.
 WHY: seven claims rotted in a day (phase status, figure list, prompt, two medians, a comment, a hand scrub); each is now generated or deleted.
-WHY: deploy uses separate build/deploy jobs with per-attempt artifact names (actions/deploy-pages#451).
+WALKTHROUGH (2026-12-09): WALKTHROUGH.md tours one nightly run in 9 stops; harness/tests/test_walkthrough.py fails if an excerpt moves off its linked line. README count 186.
 FIXED (2026-11-30): test_the_real_record_says_wait pinned the record's state and, run at the start of the nightly, failed it (run 46527683547) so no lab ran; now checks the rule. Safety teardown only runs once credentials were configured.
 ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).

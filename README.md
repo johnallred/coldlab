@@ -6,6 +6,9 @@ it down, and verify nothing survived.
 
 **Start here: [RUNBOOK.md](RUNBOOK.md).**
 
+To see how the code fits together, follow [WALKTHROUGH.md](WALKTHROUGH.md), a
+guided tour of the important files.
+
 `python -m harness.run` provisions the lab, runs the steps extracted from
 `lab/sqs-retry/lab.md`, asserts them, tears down and verifies, in about eight
 minutes. `HANDOFF.md` has what is done, what failed and what is next.
@@ -109,7 +112,7 @@ python -m harness.report           # regenerate HEALTH.md and the README's figur
 python -m harness.phases           # regenerate the README's phase status
 python -m harness.tolerance        # can the redrive advisory be promoted yet?
 
-python -m unittest discover -s harness/tests -t .   # 184 tests, no AWS needed
+python -m unittest discover -s harness/tests -t .   # 186 tests, no AWS needed
 ```
 
 `python -m harness.run` needs the `aws` and `cdk` CLIs and working
