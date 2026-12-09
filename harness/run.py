@@ -157,7 +157,8 @@ def execute_steps(steps, env, region, outputs, log, measured: dict) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--lab", default="sqs-retry")
-    ap.add_argument("--stack", default="ColdlabSqsRetry")
+    ap.add_argument("--stack", default=None,
+                    help="default: ColdlabSqsRetry, or the lab module's STACK")
     ap.add_argument("--region", default="us-east-2")
     ap.add_argument("--tag-key", default="coldlab:managed")
     ap.add_argument("--no-provision", action="store_true",
@@ -166,11 +167,23 @@ def main(argv=None) -> int:
     ap.add_argument("--keep", action="store_true",
                     help="skip teardown. Leaves resources running; the next run "
                          "will not be clean and the account will cost money.")
-    ap.add_argument("--health-dir", default=str(ROOT / "health"))
-    ap.add_argument("--readme", default=str(ROOT / "README.md"),
+    ap.add_argument("--health-dir", default=None,
+                    help="default: health/ for sqs-retry, health/<lab>/ otherwise")
+    ap.add_argument("--readme", default=None,
                     help="the file whose health:start/health:end block is "
-                         "regenerated from the record")
+                         "regenerated from the record (default: README.md for "
+                         "sqs-retry, lab/<lab>/README.md otherwise)")
     args = ap.parse_args(argv)
+
+    # Every other lab runs through the generic loop. sqs-retry stays on the
+    # code below, which its measured record and nightly schedule depend on.
+    if args.lab != "sqs-retry":
+        from harness import labrun
+        return labrun.main(args)
+
+    args.stack = args.stack or "ColdlabSqsRetry"
+    args.health_dir = args.health_dir or str(ROOT / "health")
+    args.readme = args.readme or str(ROOT / "README.md")
 
     expected = yaml.safe_load(
         (ROOT / "lab" / args.lab / "expected.yaml").read_text(encoding="utf-8"))

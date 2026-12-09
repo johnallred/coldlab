@@ -168,7 +168,11 @@ README_START = "<!-- health:start -->"
 README_END = "<!-- health:end -->"
 
 
-def readme_block(summary: dict, records: list[dict] | None = None) -> str:
+DEFAULT_LINKS = ("health/health.jsonl", "health/HEALTH.md")
+
+
+def readme_block(summary: dict, records: list[dict] | None = None,
+                 links: tuple[str, str] = DEFAULT_LINKS) -> str:
     if not summary["runs"]:
         return ("No runs recorded yet. `python -m harness.run` writes the "
                 "first one.")
@@ -200,14 +204,16 @@ def readme_block(summary: dict, records: list[dict] | None = None) -> str:
                 f"{'day' if assessment.days == 1 else 'days'}{detail})")
 
     lines.append("")
-    lines.append("Generated from [`health/health.jsonl`](health/health.jsonl) "
+    record, table = links
+    lines.append(f"Generated from [`{record}`]({record}) "
                  "by `python -m harness.report`. Full table in "
-                 "[`health/HEALTH.md`](health/HEALTH.md).")
+                 f"[`{table}`]({table}).")
     return "\n".join(lines)
 
 
 def update_readme(path: str | Path, summary: dict,
-                  records: list[dict] | None = None) -> bool:
+                  records: list[dict] | None = None,
+                  links: tuple[str, str] = DEFAULT_LINKS) -> bool:
     """Replace the marked block. True when the file changed."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
@@ -221,7 +227,7 @@ def update_readme(path: str | Path, summary: dict,
 
     before, _, rest = text.partition(README_START)
     _, _, after = rest.partition(README_END)
-    updated = (f"{before}{README_START}\n{readme_block(summary, records)}\n"
+    updated = (f"{before}{README_START}\n{readme_block(summary, records, links)}\n"
                f"{README_END}{after}")
 
     if updated == text:
@@ -231,12 +237,13 @@ def update_readme(path: str | Path, summary: dict,
 
 
 def regenerate(jsonl: str | Path, markdown: str | Path,
-               readme: str | Path | None = None) -> dict:
+               readme: str | Path | None = None,
+               links: tuple[str, str] = DEFAULT_LINKS) -> dict:
     records = load_records(jsonl)
     summary = summarize(records)
     Path(markdown).write_text(render(summary, records), encoding="utf-8")
     if readme is not None:
-        update_readme(readme, summary, records)
+        update_readme(readme, summary, records, links)
     return summary
 
 

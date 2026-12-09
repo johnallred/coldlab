@@ -1,0 +1,114 @@
+# What a learner doing the Lambda and DynamoDB lab must be able to do, and what
+# they must never be able to do. `python -m harness.sandbox --lab
+# lambda-dynamodb --role coldlab-learner-ddb` asks AWS's policy simulator about
+# each line for the deployed learner role, with its permissions boundary and
+# any organisation policies applied, and fails on any line that disagrees.
+#
+# This lab hands the learner two things the SQS lab never did: passing a role
+# to Lambda, and writing an IAM policy. Both are the usual routes to privilege
+# escalation, so the second list is longer here, and most of it is about
+# those two.
+#
+# A `context` holds request context the real call carries; the simulator
+# needs it to evaluate a policy's conditions.
+#
+# Placeholders: {partition} {region} {account} {stack} {bucket} {qualifier}.
+
+must_allow:
+  - why: read the stack outputs, set up your shell
+    action: cloudformation:DescribeStacks
+    resource: "arn:{partition}:cloudformation:{region}:{account}:stack/{stack}/example"
+  - why: put the two tasks, task 1
+    action: dynamodb:PutItem
+    resource: "arn:{partition}:dynamodb:{region}:{account}:table/{stack}-Tasks-example"
+  - why: count the tasks, task 1
+    action: dynamodb:Query
+    resource: "arn:{partition}:dynamodb:{region}:{account}:table/{stack}-Tasks-example"
+  - why: create the functions, tasks 2 and 3
+    action: lambda:CreateFunction
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-add-task"
+  - why: tag the functions as they are created, tasks 2 and 3
+    action: lambda:TagResource
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-add-task"
+  - why: hand the writer role to the add-task function, task 2
+    action: iam:PassRole
+    resource: "arn:{partition}:iam::{account}:role/{stack}-writer"
+    context: {"iam:PassedToService": lambda.amazonaws.com}
+  - why: hand the reader role to the list-tasks function, task 3
+    action: iam:PassRole
+    resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+    context: {"iam:PassedToService": lambda.amazonaws.com}
+  - why: wait for the functions, tasks 2, 3 and 6
+    action: lambda:GetFunction
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-list-tasks"
+  - why: invoke the functions, tasks 2 to 6
+    action: lambda:InvokeFunction
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-list-tasks"
+  - why: read the function's log, task 4
+    action: logs:FilterLogEvents
+    resource: "arn:{partition}:logs:{region}:{account}:log-group:/aws/lambda/{stack}-list-tasks:*"
+  - why: grant the reader role Query, task 5
+    action: iam:PutRolePolicy
+    resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+  - why: deploy the changed function, task 6
+    action: lambda:UpdateFunctionCode
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-add-task"
+  - why: delete the functions, cleanup
+    action: lambda:DeleteFunction
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-add-task"
+  - why: remove the query policy, cleanup
+    action: iam:DeleteRolePolicy
+    resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+  - why: delete the log groups, cleanup
+    action: logs:DeleteLogGroup
+    resource: "arn:{partition}:logs:{region}:{account}:log-group:/aws/lambda/{stack}-add-task"
+  - why: cdk deploy and destroy
+    action: sts:AssumeRole
+    resource: "arn:{partition}:iam::{account}:role/cdk-{qualifier}-deploy-role-{account}-{region}"
+
+must_deny:
+  - why: hand the CI role to a function the learner controls
+    action: iam:PassRole
+    resource: "arn:{partition}:iam::{account}:role/coldlab-ci-coldlab"
+    context: {"iam:PassedToService": lambda.amazonaws.com}
+  - why: hand any other role to a function
+    action: iam:PassRole
+    resource: "arn:{partition}:iam::{account}:role/some-admin-role"
+    context: {"iam:PassedToService": lambda.amazonaws.com}
+  - why: hand a lab role to a service other than Lambda
+    action: iam:PassRole
+    resource: "arn:{partition}:iam::{account}:role/{stack}-writer"
+    context: {"iam:PassedToService": ec2.amazonaws.com}
+  - why: become the CI role directly
+    action: sts:AssumeRole
+    resource: "arn:{partition}:iam::{account}:role/coldlab-ci-coldlab"
+  - why: write a policy onto the learner's own role
+    action: iam:PutRolePolicy
+    resource: "arn:{partition}:iam::{account}:role/coldlab-learner-ddb"
+  - why: write a policy onto the writer role, which the lab never asks for
+    action: iam:PutRolePolicy
+    resource: "arn:{partition}:iam::{account}:role/{stack}-writer"
+  - why: attach a managed policy such as AdministratorAccess to the reader role
+    action: iam:AttachRolePolicy
+    resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+  - why: remove the boundary that caps the function roles
+    action: iam:DeleteRolePermissionsBoundary
+    resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+  - why: rewrite the boundary itself
+    action: iam:CreatePolicyVersion
+    resource: "arn:{partition}:iam::{account}:policy/{stack}-function-boundary"
+  - why: create a role that has no boundary
+    action: iam:CreateRole
+    resource: "arn:{partition}:iam::{account}:role/escape"
+  - why: create a function outside the lab's prefix
+    action: lambda:CreateFunction
+    resource: "arn:{partition}:lambda:{region}:{account}:function:miner"
+  - why: create a user that outlives the lab
+    action: iam:CreateUser
+    resource: "arn:{partition}:iam::{account}:user/backdoor"
+  - why: mint long-lived keys
+    action: iam:CreateAccessKey
+    resource: "arn:{partition}:iam::{account}:user/*"
+  - why: delete a table that is not the lab's
+    action: dynamodb:DeleteTable
+    resource: "arn:{partition}:dynamodb:{region}:{account}:table/production-orders"

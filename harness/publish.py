@@ -55,7 +55,18 @@ FAILING_AFTER = 2
 
 
 def learner_files(root: Path, lab: str) -> list[Path]:
-    """What a learner uses: the lab document and the stack it deploys."""
+    """What a learner uses: the lab document and the stack it deploys.
+
+    sqs-retry's stack lives in the top-level infra/, as it always has. A newer
+    lab keeps its stack in lab/<lab>/infra/ and its starter code beside its
+    document, and all of that is what a learner uses.
+    """
+    if lab != "sqs-retry":
+        here = root / "lab" / lab
+        files = [here / "lab.md"] + [here / "infra" / n for n in
+                                     ("app.py", "lab_stack.py", "cdk.json", "requirements.txt")]
+        files += sorted(here.glob("*.py"))
+        return [f for f in files if f.is_file()]
     files = [root / "lab" / lab / "lab.md", root / "infra" / "app.py",
              root / "infra" / "lab_stack.py", root / "infra" / "cdk.json",
              root / "infra" / "requirements.txt"]

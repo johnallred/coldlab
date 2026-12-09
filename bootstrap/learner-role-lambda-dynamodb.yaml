@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  A learner's role for the coldlab lambda-dynamodb lab, and a boundary of its
+  own. Tested by `python -m harness.sandbox --lab lambda-dynamodb --role
+  coldlab-learner-ddb` against lab/lambda-dynamodb/sandbox.yaml.
+
+# Why this lab cannot reuse coldlab-learner-boundary: that boundary denies
+# iam:* outright, and this lab needs two IAM actions. A learner passes a role
+# to Lambda when creating a function (iam:PassRole), and writes one inline
+# policy onto the reader role to fix the lab's deliberate AccessDenied
+# (iam:PutRolePolicy). Loosening the shared boundary would loosen it for every
+# lab, so this lab gets its own.
+#
+# The IAM it allows is as narrow as the lab: PassRole on the lab's two function
+# roles, only to Lambda, and inline-policy writes on the reader role only. What
+# a learner writes there cannot escalate, because the reader role carries
+# ColdlabLambdaDdb-function-boundary from the lab stack, which caps it at the
+# lab's table and log groups whatever its policies say. The sandbox check's
+# must_deny list holds the routes around that: detaching the boundary,
+# rewriting it, attaching a managed policy, and creating a new role.
+
+Parameters:
+  LabStackName:
+    Type: String
+    Default: ColdlabLambdaDdb
+  CdkQualifier:
+    Type: String
+    Default: hnb659fds
+    Description: Read it from `aws iam list-roles`, as for the CI role.
+
+Resources:
+  LearnerBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: coldlab-learner-ddb-boundary
+      Description: The most a lambda-dynamodb learner role can do. Grants nothing on its own.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LabServicesOnLabResources
+            Effect: Allow
+            Action:
+              - cloudformation:Describe*
+              - dynamodb:PutItem
+              - dynamodb:GetItem
+              - dynamodb:Query
+              - lambda:CreateFunction
+              - lambda:TagResource
+              - lambda:GetFunction
+              - lambda:GetFunctionConfiguration
+              - lambda:InvokeFunction
+              - lambda:UpdateFunctionCode
+              - lambda:DeleteFunction
+              - logs:FilterLogEvents
+              - logs:GetLogEvents
+              - logs:DescribeLogStreams
+              - logs:DeleteLogGroup
+            Resource:
+              - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${LabStackName}/*"
+              - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${LabStackName}-*"
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${LabStackName}-*"
+              - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${LabStackName}-*"
+          - Sid: PassOnlyTheLabRolesOnlyToLambda
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-writer"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-reader"
+            Condition:
+              StringEquals:
+                iam:PassedToService: lambda.amazonaws.com
+          - Sid: InlinePolicyOnTheReaderRoleOnly
+            Effect: Allow
+            Action:
+              - iam:PutRolePolicy
+              - iam:GetRolePolicy
+              - iam:DeleteRolePolicy
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-reader"
+          - Sid: CdkBootstrapRoles
+            Effect: Allow
+            Action: sts:AssumeRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-deploy-role-${AWS::AccountId}-${AWS::Region}"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-lookup-role-${AWS::AccountId}-${AWS::Region}"
+          - Sid: CdkBootstrapVersion
+            Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version"
+          - Sid: OneRegion
+            Effect: Deny
+            NotAction:
+              - sts:*
+              - iam:*
+            Resource: "*"
+            Condition:
+              StringNotEquals:
+                aws:RequestedRegion: !Ref AWS::Region
+          # Explicit denies for the escalation routes, so that a later edit to
+          # the Allow statements above cannot reopen them by accident.
+          - Sid: NoOtherIdentityChanges
+            Effect: Deny
+            Action:
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+              - iam:DeleteRolePermissionsBoundary
+              - iam:PutRolePermissionsBoundary
+              - iam:UpdateAssumeRolePolicy
+              - iam:CreateRole
+              - iam:CreatePolicy
+              - iam:CreatePolicyVersion
+              - iam:SetDefaultPolicyVersion
+              - iam:CreateUser
+              - iam:CreateAccessKey
+              - iam:CreateLoginProfile
+            Resource: "*"
+          - Sid: AuditTrailAndAccount
+            Effect: Deny
+            Action:
+              - cloudtrail:StopLogging
+              - cloudtrail:DeleteTrail
+              - cloudtrail:UpdateTrail
+              - organizations:*
+              - account:*
+              - budgets:ModifyBudget
+              - budgets:DeleteBudgetAction
+            Resource: "*"
+
+  LearnerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: coldlab-learner-ddb
+      Description: A learner doing the coldlab lambda-dynamodb lab.
+      PermissionsBoundary: !Ref LearnerBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LambdaDynamodbLab
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${LabStackName}/*"
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${LabStackName}-*"
+              - Effect: Allow
+                Action:
+                  - lambda:CreateFunction
+                  - lambda:TagResource
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:InvokeFunction
+                  - lambda:UpdateFunctionCode
+                  - lambda:DeleteFunction
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${LabStackName}-*"
+              - Effect: Allow
+                Action:
+                  - logs:FilterLogEvents
+                  - logs:GetLogEvents
+                  - logs:DescribeLogStreams
+                  - logs:DeleteLogGroup
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${LabStackName}-*"
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-writer"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-reader"
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: lambda.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - iam:PutRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:DeleteRolePolicy
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabStackName}-reader"
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-deploy-role-${AWS::AccountId}-${AWS::Region}"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-lookup-role-${AWS::AccountId}-${AWS::Region}"
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version"
+
+Outputs:
+  LearnerRoleArn:
+    Value: !GetAtt LearnerRole.Arn
+  LearnerBoundaryArn:
+    Value: !Ref LearnerBoundary

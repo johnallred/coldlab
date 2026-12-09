@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness.steps import KNOWN_CONDITIONS, Step
+from harness.steps import KNOWN_CONDITIONS, LAB_CONDITIONS, Step, conditions_for
 
 FENCE_OPEN = re.compile(r"^```bash\s*$")
 FENCE_CLOSE = re.compile(r"^```\s*$")
@@ -164,12 +164,19 @@ def to_step(block: Block, seen: dict[str, int]) -> Step | None:
     )
 
 
-def validate(steps: list[Step]) -> list[str]:
+def validate(steps: list[Step], lab: str = "sqs-retry") -> list[str]:
     """Problems with the extracted steps. Empty means the document is sound.
 
     Every rule here encodes something a real run measured, so each one exists
     to stop a plausible edit to `lab.md` from silently weakening the test.
+
+    The rules about the dead-letter queue belong to sqs-retry. Another lab gets
+    the rules every lab shares (no bare sleep, only pollable conditions,
+    unique names) plus whatever its module in `harness/labs` adds.
     """
+    if lab != "sqs-retry":
+        return _shared_rules(steps, lab) + _lab_rules(steps, lab)
+
     problems: list[str] = []
     runnable = [s for s in steps if s.command]
 
@@ -216,7 +223,41 @@ def validate(steps: list[Step]) -> list[str]:
     return problems
 
 
-def extract(path: str | Path) -> list[Step]:
+def _shared_rules(steps: list[Step], lab: str) -> list[str]:
+    problems: list[str] = []
+    known = conditions_for(lab)
+    for step in steps:
+        if step.command and re.search(r"\bsleep\b", step.command):
+            problems.append(
+                f"step {step.name!r} contains a bare sleep. Annotate the block "
+                "with '# harness waits for: <condition> (timeout Ns)' so the "
+                "harness polls instead of sleeping."
+            )
+        if step.wait_for and step.wait_for not in known:
+            problems.append(
+                f"step {step.name!r} waits for {step.wait_for!r}, which the "
+                f"harness cannot poll for {lab}. Known conditions: "
+                f"{sorted(known)}."
+            )
+    names = [s.name for s in steps]
+    if len(names) != len(set(names)):
+        problems.append(f"duplicate step names: {names}")
+    return problems
+
+
+def _lab_rules(steps: list[Step], lab: str) -> list[str]:
+    from harness import labs  # late: the lab modules import this one's types
+
+    module = labs.get(lab)
+    return module.validate(steps) if module else []
+
+
+def lab_of(path: Path) -> str:
+    """The lab a document belongs to, from its folder; sqs-retry otherwise."""
+    return path.parent.name if path.parent.name in LAB_CONDITIONS else "sqs-retry"
+
+
+def extract(path: str | Path, lab: str | None = None) -> list[Step]:
     """The lab document's steps, validated.
 
     Raises ExtractionError rather than returning a weakened step list, because
@@ -234,7 +275,7 @@ def extract(path: str | Path) -> list[Step]:
     if not steps:
         raise ExtractionError(f"{path}: no runnable steps found")
 
-    problems = validate(steps)
+    problems = validate(steps, lab or lab_of(path))
     if problems:
         listed = "\n  - ".join(problems)
         raise ExtractionError(f"{path} is not a runnable lab:\n  - {listed}")

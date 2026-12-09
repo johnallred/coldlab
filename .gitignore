@@ -6,3 +6,8 @@ cdk.out/
 .env
 .DS_Store
 _site/
+# Written by a learner working through lab/lambda-dynamodb by hand.
+lab/lambda-dynamodb/*.zip
+lab/lambda-dynamodb/add.json
+lab/lambda-dynamodb/list.json
+lab/lambda-dynamodb/probe.json

@@ -1,0 +1,108 @@
+name: Lab health (lambda-dynamodb)
+
+# The second lab, run by hand. It has no schedule on purpose: a new lab joins
+# the nightly run only after three passing runs against one version, so a lab
+# that has never worked in AWS cannot turn the nightly run red. When
+# `python -m harness.publish status --lab lambda-dynamodb --record
+# health/lambda-dynamodb/health.jsonl` reports three passes, add a schedule
+# here (a different minute from lab-health.yml) or fold it into that workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write    # assume the AWS role via OIDC; no stored credentials
+  contents: write    # commit the health record back
+
+concurrency:
+  # The same group as the nightly SQS run. Both labs share one account and
+  # the teardown checks query its tags, so two runs at once could read each
+  # other's resources. Queue rather than cancel, as there.
+  group: lab-health
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - run: npm install -g aws-cdk@2.1149.0
+
+      - run: pip install -r harness/requirements.txt -r lab/lambda-dynamodb/infra/requirements.txt
+
+      - name: Harness tests
+        run: python -m unittest discover -s harness/tests -t .
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        id: creds
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Run the lab
+        id: lab
+        continue-on-error: true
+        run: python -m harness.run --lab lambda-dynamodb
+
+      # A killed process has no `finally`. The learner-created resources go
+      # first, because the inline policy on the reader role makes the stack's
+      # deletion fail.
+      - name: Safety teardown
+        if: (failure() || cancelled()) && steps.creds.outcome == 'success'
+        run: |
+          for f in add-task list-tasks; do
+            aws lambda delete-function --region us-east-2 --function-name "ColdlabLambdaDdb-$f" || true
+            aws logs delete-log-group --region us-east-2 --log-group-name "/aws/lambda/ColdlabLambdaDdb-$f" || true
+          done
+          aws iam delete-role-policy --role-name ColdlabLambdaDdb-reader --policy-name AllowQuery || true
+          cd lab/lambda-dynamodb/infra
+          cdk destroy --force || true
+          aws resourcegroupstaggingapi get-resources --region us-east-2 \
+            --tag-filters Key=coldlab:lab,Values=lambda-dynamodb
+
+      - name: Promote the lab if it has earned it
+        if: always()
+        run: >
+          python -m harness.publish promote --lab lambda-dynamodb
+          --record health/lambda-dynamodb/health.jsonl --quiet-if-waiting
+
+      - name: Commit the health record
+        if: always()
+        env:
+          OUTCOME: ${{ steps.lab.outcome }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add health/lambda-dynamodb lab/lambda-dynamodb/README.md published/
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "Lab health (lambda-dynamodb): $(date -u +%Y-%m-%dT%H:%MZ) ${OUTCOME}"
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" \
+               && git push; then
+              exit 0
+            fi
+            echo "push attempt ${attempt} failed, retrying"
+            sleep 5
+          done
+          echo "could not push the health record" >&2
+          exit 1
+
+      - name: Fail if the lab failed
+        if: steps.lab.outcome == 'failure'
+        run: |
+          echo "the lab run failed; see the step above and health/lambda-dynamodb/HEALTH.md" >&2
+          exit 1

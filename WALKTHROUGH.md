@@ -25,6 +25,7 @@ version of the lab, that version is copied to `published/` for learners.
 
 ```text
 lab/sqs-retry/         the lab itself
+lab/lambda-dynamodb/   a second lab, with its own stack in infra/ (not yet run in AWS)
   lab.md               the instructions a student follows
   expected.yaml        the results the lab promises, as measured
   sandbox.yaml         what a learner must and must not be able to do
@@ -32,6 +33,7 @@ infra/                 the CDK app that deploys the lab's resources
 harness/               the Python that runs, checks and records a lab
   extract.py           pulls the steps out of lab.md
   run.py               deploy, run the steps, check, tear down, record
+  labrun.py            the same loop for any other lab, driven by harness/labs/
   checks.py            the assertions, as pure functions
   arns.py              asking each service whether a tagged resource is gone
   publish.py           promoting a lab version to learners on evidence
@@ -130,7 +132,7 @@ because the first hand run showed the code did not predict the behavior.
 the top. It deploys the stack, then gives the lab's commands the same four
 variables the lab tells a student to export:
 
-[`harness/run.py`, line 215](harness/run.py#L215)
+[`harness/run.py`, line 228](harness/run.py#L228)
 
 ```python
         env = {"REGION": args.region,
@@ -141,7 +143,7 @@ variables the lab tells a student to export:
 The teardown is in a `finally` block, so it runs even when a step fails, and it
 does not trust `cdk destroy` to report success. It looks for survivors:
 
-[`harness/run.py`, line 240](harness/run.py#L240)
+[`harness/run.py`, line 253](harness/run.py#L253)
 
 ```python
             teardown_obs = {
@@ -153,7 +155,7 @@ does not trust `cdk destroy` to report success. It looks for survivors:
 At the end, the run is written to the record, including the version of the lab
 it tested:
 
-[`harness/run.py`, line 274](harness/run.py#L274)
+[`harness/run.py`, line 287](harness/run.py#L287)
 
 ```python
         # The content this run tested. Evidence for publishing is counted per
@@ -226,7 +228,7 @@ PROMOTE_AFTER = 3
 The interesting part is what it advises when the published version starts
 failing:
 
-[`harness/publish.py`, line 130](harness/publish.py#L130)
+[`harness/publish.py`, line 141](harness/publish.py#L141)
 
 ```python
             if passed_before:
@@ -281,6 +283,33 @@ lab's central setting is a named constant with its reason:
 #: The give-up rule. Low on purpose: a student should reach the dead-letter
 #: queue inside a coffee break, not a working day.
 MAX_RECEIVE_COUNT = 3
+```
+
+## Stop 10: a second lab
+
+`lab/lambda-dynamodb/` is a second lab, built and tested offline and not yet
+run in AWS. `run.py` hands it to `harness/labrun.py`, which runs the same loop
+with the lab-specific parts in `harness/labs/lambda_dynamodb.py`. That module
+turns each of the lab's learning objectives into one check, so a failed run
+says which objective broke:
+
+[`harness/labs/lambda_dynamodb.py`, line 157](harness/labs/lambda_dynamodb.py#L157)
+
+```python
+    def objective(key: str, problems: list[str], actual) -> Check:
+        return Check(f"objective.{key}", not problems,
+                     "as in expected.yaml", problems or actual)
+```
+
+The lab's deliberate failure lives in its stack. The reader role may read one
+item but not query, so the learner's first list function fails with
+`AccessDeniedException`, and the lab's fix is one action on one table:
+
+[`lab/lambda-dynamodb/infra/lab_stack.py`, line 80](lab/lambda-dynamodb/infra/lab_stack.py#L80)
+
+```python
+        # GetItem but not Query: the deliberate failure in the lab's task 4.
+        reader = function_role("reader", ["dynamodb:GetItem"])
 ```
 
 ## Where to go next

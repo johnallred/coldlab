@@ -53,6 +53,12 @@ def resolve_command(arn: str, region: str) -> str | None:
             return f"aws lambda get-event-source-mapping --uuid {name} --region {region}"
         return UNRESOLVED
 
+    if service == "dynamodb":
+        kind, _, name = resource.partition("/")
+        if kind == "table" and name and "/" not in name:
+            return f"aws dynamodb describe-table --table-name {name} --region {region}"
+        return UNRESOLVED
+
     if service == "s3":
         return f"aws s3api head-bucket --bucket {resource}"
 

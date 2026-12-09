@@ -2,6 +2,8 @@
 
     python -m harness.sandbox                 # against the deployed coldlab-learner role
     python -m harness.sandbox --strict        # also fail on the deployer finding
+    python -m harness.sandbox --lab lambda-dynamodb --role coldlab-learner-ddb \
+        --stack ColdlabLambdaDdb               # the second lab, its own role
 
 Reads `lab/<lab>/sandbox.yaml`, a list of what a learner must be able to do and
 what they must never be able to do, and asks AWS's policy simulator about each
@@ -54,7 +56,12 @@ def requirements(lab: str, values: dict) -> list[dict]:
         for item in raw.get(key) or []:
             out.append({"why": item["why"], "action": item["action"],
                         "resource": item["resource"].format(**values),
-                        "expected": expected})
+                        "expected": expected,
+                        # Request context the real call would carry, such as
+                        # iam:PassedToService for a PassRole that Lambda's
+                        # CreateFunction makes. A policy conditioned on a key
+                        # the simulator is not given evaluates as a denial.
+                        "context": dict(item.get("context") or {})})
     return out
 
 
@@ -72,11 +79,13 @@ def region_of(arn: str, default: str) -> str:
 
 def simulate(run: Runner, role_arn: str, req: dict, region: str) -> str:
     """allowed, explicitDeny or implicitDeny, as the simulator reports it."""
-    context = (f"ContextKeyName=aws:RequestedRegion,"
-               f"ContextKeyValues={region_of(req['resource'], region)},ContextKeyType=string")
+    entries = [(f"ContextKeyName=aws:RequestedRegion,"
+                f"ContextKeyValues={region_of(req['resource'], region)},ContextKeyType=string")]
+    entries += [f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string"
+                for key, value in sorted(req.get("context", {}).items())]
     answer = run(["iam", "simulate-principal-policy", "--policy-source-arn", role_arn,
                   "--action-names", req["action"], "--resource-arns", req["resource"],
-                  "--context-entries", context])
+                  "--context-entries", *entries])
     return answer["EvaluationResults"][0]["EvalDecision"]
 
 
@@ -94,12 +103,13 @@ def deployer_finding(run: Runner, values: dict) -> str | None:
 
 
 def check(run: Runner, lab: str, region: str, stack: str, bucket: str,
-          qualifier: str) -> tuple[list[tuple[dict, str]], str | None, dict]:
+          qualifier: str, role: str = "coldlab-learner"
+          ) -> tuple[list[tuple[dict, str]], str | None, dict]:
     identity = run(["sts", "get-caller-identity"])
     partition = identity["Arn"].split(":")[1]
     values = {"partition": partition, "region": region, "account": identity["Account"],
               "stack": stack, "bucket": bucket, "qualifier": qualifier}
-    role_arn = f"arn:{partition}:iam::{identity['Account']}:role/coldlab-learner"
+    role_arn = f"arn:{partition}:iam::{identity['Account']}:role/{role}"
     results = [(req, simulate(run, role_arn, req, region)) for req in requirements(lab, values)]
     return results, deployer_finding(run, values), values
 
@@ -128,11 +138,14 @@ def main(argv: list[str] | None = None, run: Runner = aws) -> int:
     parser.add_argument("--stack", default="ColdlabSqsRetry")
     parser.add_argument("--bucket", default="coldlabsqsretry")
     parser.add_argument("--qualifier", default="hnb659fds")
+    parser.add_argument("--role", default="coldlab-learner",
+                        help="the learner role to test; each lab with IAM needs "
+                             "of its own has its own role")
     parser.add_argument("--strict", action="store_true",
                         help="fail on the deployer finding as well")
     args = parser.parse_args(argv)
     results, finding, _ = check(run, args.lab, args.region, args.stack, args.bucket,
-                                args.qualifier)
+                                args.qualifier, args.role)
     print("\n".join(report(results, finding)))
     failed = any((d == "allowed") != (r["expected"] == "allowed") for r, d in results)
     return 1 if failed or (args.strict and finding) else 0

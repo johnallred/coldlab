@@ -26,6 +26,19 @@ ROOT = Path(__file__).resolve().parents[1]
 #: condition table matches this set exactly, so the two cannot drift.
 KNOWN_CONDITIONS = frozenset({"dlq_has_message", "success_file_present"})
 
+#: The same contract for every lab. `KNOWN_CONDITIONS` stays the sqs-retry
+#: entry, unchanged, so that lab's code and tests did not move when a second
+#: lab arrived. A lab registered in `harness/labs` asserts its own table
+#: against its entry here, the way `run.py` does for sqs-retry.
+LAB_CONDITIONS = {
+    "sqs-retry": KNOWN_CONDITIONS,
+    "lambda-dynamodb": frozenset({"list_error_logged", "list_tasks_allowed"}),
+}
+
+
+def conditions_for(lab: str) -> frozenset:
+    return LAB_CONDITIONS.get(lab, KNOWN_CONDITIONS)
+
 
 @dataclass
 class Step:
@@ -59,4 +72,4 @@ def lab_steps(region: str | None = None, lab: str = "sqs-retry") -> list[Step]:
     """
     from harness.extract import extract  # late, to avoid a circular import
 
-    return extract(lab_document(lab))
+    return extract(lab_document(lab), lab=lab)

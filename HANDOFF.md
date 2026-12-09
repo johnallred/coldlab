@@ -5,16 +5,16 @@ DONE: cost measured, AWS ~$0.00003 a run vs $0.051 of CI time; wall clock is the
 DONE: health page (harness/site.py, pages.yml) with "What happened" notes from health/notes.json.
 DONE: publishing by version (harness/publish.py): promote after 3 consecutive passes on that exact content, rollback recorded.
 DONE: learner sandbox (learner-role.yaml, lab/sqs-retry/sandbox.yaml, harness/sandbox.py via the IAM policy simulator); RUNBOOK Step 13.
+DONE (2026-12-09): lab/lambda-dynamodb built: table + writer/reader roles with a boundary (ColdlabLambdaDdb), CLI steps, 5 objective checks, sandbox.yaml (30 lines), learner-role-lambda-dynamodb.yaml, harness/labrun.py + harness/labs/; sqs-retry path untouched.
+OPEN: lambda-dynamodb has NEVER run in AWS; expected.yaml is all derived. Offline only: 30 tests vs a stateful fake, CDK synth test (runs in CI; skipped where aws_cdk is absent).
 DONE: identifiers scrubbed from repo and history; account number is a placeholder; setup is portable (no Mac or personal paths).
 OPEN: redrive tolerance WAIT at 9 observations over 7 days (10 needed); spread 25% of median, under the 50% retire line. The next nightly decides; scheduled report 2026-12-02 02:00 UTC.
 OPEN: receive count across a redrive is not determinate (5, then 4, 4, 4); advisory retired, the floor gates.
 OPEN: no cold-start test of this repo, the thing it preaches.
 OPEN: warm stack would cut the dominant cost but delete the teardown check that found the stale tag index; deliberately unresolved.
 FINDING: CDK's CloudFormation execution role is AdministratorAccess; the learner boundary does not cover the deployer.
-NEXT (John): push 59f1ad4 and d7c5678; confirm Pages is on (Source: GitHub Actions).
-NEXT (John): deploy the coldlab-learner stack, then python -m harness.sandbox (RUNBOOK Step 13).
-NEXT: first promotion is on record (e8f67309ee66, 2026-11-27); run the learner sandbox check (RUNBOOK Step 13) so fieldguide can mark sandbox-guardrails full.
-WHY: seven claims rotted in a day (phase status, figure list, prompt, two medians, a comment, a hand scrub); each is now generated or deleted.
-WALKTHROUGH (2026-12-09): WALKTHROUGH.md tours one nightly run in 9 stops; harness/tests/test_walkthrough.py fails if an excerpt moves off its linked line. README count 186.
+NEXT (John): push the lambda-dynamodb commit; redeploy coldlab-oidc with LambdaDdbStackName (RUNBOOK Step 14), then run lambda-dynamodb-health.yml by hand until 3 passes, then schedule it.
+NEXT (John): deploy coldlab-learner and coldlab-learner-ddb, run both sandbox checks (RUNBOOK Steps 13 and 14).
+WALKTHROUGH (2026-12-09): 10 stops, Stop 10 the second lab; test_walkthrough fails if an excerpt drifts (refill line numbers with a script, never by hand). README count 216.
 FIXED (2026-11-30): test_the_real_record_says_wait pinned the record's state and, run at the start of the nightly, failed it (run 46527683547) so no lab ran; now checks the rule. Safety teardown only runs once credentials were configured.
 ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).

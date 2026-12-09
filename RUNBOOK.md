@@ -566,6 +566,74 @@ deployer` line as well while the CDK execution role has `AdministratorAccess`:
 that is a real finding about the account, explained in the README under *The
 learner's sandbox*, not a failure of this step.
 
+## Step 14. The second lab, Lambda with DynamoDB
+
+`lab/lambda-dynamodb/` has never run in AWS. Its harness is tested offline,
+and every value in its `expected.yaml` is derived rather than measured, so
+this step is where it first meets the service.
+
+The CI role needs the lab's own policy, `RunAndVerifyTheLambdaDynamodbLab`,
+which is in `bootstrap/oidc-role.yaml` under a new parameter. Redeploy with
+every parameter stated, the new one included:
+
+```bash
+aws cloudformation deploy \
+  --template-file bootstrap/oidc-role.yaml \
+  --stack-name coldlab-oidc \
+  --region us-east-2 \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    CreateOIDCProvider=yes \
+    SubjectClaim="repo:YOUR-OWNER/YOUR-REPO:ref:refs/heads/main" \
+    CdkQualifier=hnb659fds \
+    LabStackName=ColdlabSqsRetry \
+    LambdaDdbStackName=ColdlabLambdaDdb \
+    LabBucketPrefix=coldlabsqsretry
+```
+
+**Check:** three inline policies now.
+
+```bash
+aws iam list-role-policies --role-name coldlab-ci-coldlab
+```
+
+Then run the lab by hand. It has no schedule, on purpose, so it cannot turn
+the nightly run red before it has ever passed:
+
+```bash
+gh workflow run lambda-dynamodb-health.yml
+sleep 600
+gh run list --workflow=lambda-dynamodb-health.yml --limit 1
+```
+
+**Check:** the record lands in `health/lambda-dynamodb/`, and the run's log
+lists five `objective.` checks and three `teardown.` checks. A failed
+objective names what it saw, which is the first measurement of that value:
+if the lab is right and `expected.yaml` is wrong, fix the file and change the
+value's tag to `measured`.
+
+Repeat until `python -m harness.publish status --lab lambda-dynamodb --record
+health/lambda-dynamodb/health.jsonl` reports three passes on one version, then
+give the workflow a schedule.
+
+The lab's learner role has a boundary of its own, because the shared one
+denies all of IAM and this lab needs `iam:PassRole` and `iam:PutRolePolicy`.
+Deploy it and test it the same way as Step 13:
+
+```bash
+aws cloudformation deploy \
+  --template-file bootstrap/learner-role-lambda-dynamodb.yaml \
+  --stack-name coldlab-learner-ddb \
+  --region us-east-2 \
+  --capabilities CAPABILITY_NAMED_IAM
+
+python -m harness.sandbox --lab lambda-dynamodb --role coldlab-learner-ddb \
+  --stack ColdlabLambdaDdb
+```
+
+**Check:** `30 of 30 requirements hold`, with the same `RISK deployer` line
+as Step 13 while the CDK execution role has `AdministratorAccess`.
+
 ## If something goes wrong
 
 - **A stack is stuck in `ROLLBACK_COMPLETE`.** This happens whenever a stack

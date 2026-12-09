@@ -87,6 +87,10 @@ gets blamed on the student.
 | `published/` | Frozen copies of each published lab version, and which one learners get |
 | `health/notes.json` | Hand-written notes explaining particular runs, shown on the page as notes |
 | `.github/workflows/pages.yml` | Publishes that page to GitHub Pages after every nightly run |
+| `lab/lambda-dynamodb/` | A second lab, Lambda with DynamoDB: its document, starter code, stack and sandbox list. Not yet run in AWS |
+| `harness/labrun.py` | The run loop for any lab other than sqs-retry, driven by a module in `harness/labs/` |
+| `bootstrap/learner-role-lambda-dynamodb.yaml` | The second lab's learner role, with a boundary of its own because that lab needs two IAM actions |
+| `.github/workflows/lambda-dynamodb-health.yml` | Runs the second lab against real AWS, by hand only until it has three passes |
 
 ## The lab
 
@@ -107,12 +111,13 @@ pip install -r harness/requirements.txt
 
 python -m harness.run              # provision, run, assert, tear down, record
 python -m harness.run --keep       # leave it running, for debugging
+python -m harness.run --lab lambda-dynamodb   # the second lab
 
 python -m harness.report           # regenerate HEALTH.md and the README's figures
 python -m harness.phases           # regenerate the README's phase status
 python -m harness.tolerance        # can the redrive advisory be promoted yet?
 
-python -m unittest discover -s harness/tests -t .   # 186 tests, no AWS needed
+python -m unittest discover -s harness/tests -t .   # 216 tests, no AWS needed
 ```
 
 `python -m harness.run` needs the `aws` and `cdk` CLIs and working
@@ -258,6 +263,11 @@ environment the lab's commands read.
 ## What does not exist yet
 
 All four phases are built, so what is missing is no longer code.
+
+**Any run of the second lab.** `lab/lambda-dynamodb/` is built and tested
+offline against a fake, and has never run in AWS. Every value in its
+`expected.yaml` is derived. It needs the CI role's new policy deployed, then
+three passing runs started by hand, before it joins the nightly schedule.
 
 **Runs.** The scheduled workflow has fired once. `health/health.jsonl` holds a
 handful of records, which is enough to prove the loop closes and not enough to
