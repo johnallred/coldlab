@@ -87,13 +87,18 @@ def execute(module, steps, env, region, workdir, log, obs: dict) -> None:
     """Run every step, filling `obs` as it goes so an abort keeps what it had."""
     stdout, observed = obs.setdefault("stdout", {}), obs.setdefault("observed", {})
     waits = obs.setdefault("waits", {})
-    conditions = module.conditions(run, env, region, workdir)
+    notes = obs.setdefault("diagnostics", {})
+    conditions = module.conditions(run, env, region, workdir, notes)
 
     for step in steps:
         if step.wait_for:
             log(f"  waiting: {step.name}")
-            poll = poll_until(conditions[step.wait_for], timeout=step.timeout,
-                              interval=10, description=step.wait_for)
+            try:
+                poll = poll_until(conditions[step.wait_for], timeout=step.timeout,
+                                  interval=10, description=step.wait_for)
+            except Timeout:
+                log(f"    last seen: {notes.get(step.wait_for)}")
+                raise
             waits[step.wait_for] = round(poll.seconds, 1)
             log(f"    true after {poll.seconds:.0f}s ({poll.attempts} polls)")
             continue
@@ -204,6 +209,9 @@ def main(args) -> int:
         "measurements": {"waits": obs.get("waits", {}),
                          "observed": obs.get("observed", {}),
                          "cleanup_removed": obs.get("cleanup_removed"),
+                         # What each polled condition last saw, so a timeout
+                         # carries its cause into the record.
+                         "diagnostics": obs.get("diagnostics", {}),
                          "steps_reached": len(obs.get("stdout", {}))},
         "checks": [{"name": c.name, "ok": c.ok, "gating": c.gating,
                     "expected": str(c.expected), "actual": str(c.actual)}

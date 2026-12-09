@@ -290,6 +290,23 @@ class FailuresNameTheirObjective(unittest.TestCase):
         self.assertIn("run.completed", failed)
         self.assertTrue(any(c.startswith("cdk destroy") for c in fake.commands))
 
+    def test_a_grant_that_never_takes_effect_records_the_reply(self):
+        fake = FakeAws()
+        fake_put = fake.__call__
+
+        def never_allowed(command, **kw):
+            result = fake_put(command, **kw)
+            if "put-role-policy" in command:
+                fake.policy = None
+            return result
+
+        with mock.patch("harness.shell.time.monotonic", side_effect=range(0, 10**6, 100)):
+            code, records, _ = go(never_allowed)
+        self.assertEqual(code, 1)
+        seen = records[0]["measurements"]["diagnostics"]["list_tasks_allowed"]
+        self.assertIn("AccessDeniedException", seen["reply"])
+        self.assertIn("FunctionError", seen["invoke"])
+
     def test_a_leaked_function_fails_the_teardown(self):
         self.assertIn("teardown.no_leaks", self.failing(FakeAws(leak=True)))
 

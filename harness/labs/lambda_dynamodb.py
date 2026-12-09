@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from harness.checks import Check
 from harness.steps import LAB_CONDITIONS, Step
@@ -71,8 +72,16 @@ def _json(text: str):
 
 # --- conditions -------------------------------------------------------------
 
-def conditions(run, env: dict, region: str, workdir: str) -> dict:
-    """Pollable conditions. Each returns something truthy once it holds."""
+def conditions(run, env: dict, region: str, workdir: str,
+               notes: dict | None = None) -> dict:
+    """Pollable conditions. Each returns something truthy once it holds.
+
+    `notes` keeps the last thing each condition saw. The first real run timed
+    out waiting for the grant to take effect and recorded only "False", with
+    the function's reply discarded and its log group deleted by cleanup, so
+    the cause could not be read from anything the run kept.
+    """
+    notes = notes if notes is not None else {}
     log_group = f"/aws/lambda/{env['PREFIX']}-list-tasks"
 
     def list_error_logged():
@@ -80,6 +89,9 @@ def conditions(run, env: dict, region: str, workdir: str) -> dict:
                      f'--log-group-name "{log_group}" '
                      "--filter-pattern AccessDeniedException "
                      '--query "length(events)"')
+        notes["list_error_logged"] = {"exit": result.returncode,
+                                      "stdout": result.stdout.strip()[:200],
+                                      "stderr": result.stderr.strip()[:500]}
         # A missing log group exits non-zero: not yet, rather than an error.
         return result.ok and _int(result.stdout) > 0 and _int(result.stdout)
 
@@ -90,6 +102,14 @@ def conditions(run, env: dict, region: str, workdir: str) -> dict:
                      f'--function-name "{env["PREFIX"]}-list-tasks" '
                      "--cli-binary-format raw-in-base64-out "
                      """--payload '{"userId":"u1"}' probe.json""", cwd=workdir)
+        try:
+            reply = (Path(workdir) / "probe.json").read_text(encoding="utf-8")
+        except OSError:
+            reply = ""
+        notes["list_tasks_allowed"] = {"exit": result.returncode,
+                                       "invoke": result.stdout.strip()[:500],
+                                       "stderr": result.stderr.strip()[:500],
+                                       "reply": reply.strip()[:1000]}
         return result.ok and "FunctionError" not in _json(result.stdout)
 
     table = {"list_error_logged": list_error_logged,
