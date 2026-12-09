@@ -98,8 +98,15 @@ def execute(module, steps, env, region, workdir, log, obs: dict) -> None:
                                   interval=10, description=step.wait_for)
             except Timeout:
                 log(f"    last seen: {notes.get(step.wait_for)}")
+                if hasattr(module, "diagnose"):
+                    found = module.diagnose(run, env, region, step.wait_for)
+                    if found:
+                        notes[f"{step.wait_for}_diagnosis"] = found
+                        for name, value in found.items():
+                            log(f"    {name}: {value}")
                 raise
             waits[step.wait_for] = round(poll.seconds, 1)
+            waits[f"{step.wait_for}_polls"] = poll.attempts
             log(f"    true after {poll.seconds:.0f}s ({poll.attempts} polls)")
             continue
 

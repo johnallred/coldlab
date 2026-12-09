@@ -256,11 +256,16 @@ Resources:
                     iam:PassedToService: lambda.amazonaws.com
 
               # Task 5, the read-back of the policy it writes, and cleanup.
+              # Simulate and ListRolePolicies are diagnosis only: when the
+              # grant never takes effect the harness asks IAM why, rather
+              # than recording a bare timeout.
               - Effect: Allow
                 Action:
                   - iam:PutRolePolicy
                   - iam:GetRolePolicy
                   - iam:DeleteRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:SimulatePrincipalPolicy
                 Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LambdaDdbStackName}-reader"
               - Effect: Allow
                 Action: iam:GetRole

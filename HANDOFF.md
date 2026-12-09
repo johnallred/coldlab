@@ -6,7 +6,7 @@ DONE: health page (harness/site.py, pages.yml) with "What happened" notes from h
 DONE: publishing by version (harness/publish.py): promote after 3 consecutive passes on that exact content, rollback recorded.
 DONE: learner sandbox (learner-role.yaml, lab/sqs-retry/sandbox.yaml, harness/sandbox.py via the IAM policy simulator); RUNBOOK Step 13.
 DONE (2026-12-09): lab/lambda-dynamodb built: table + writer/reader roles with a boundary (ColdlabLambdaDdb), CLI steps, 5 objective checks, sandbox.yaml (31 lines), learner-role-lambda-dynamodb.yaml, harness/labrun.py + harness/labs/; sqs-retry path untouched.
-FIXED (2026-12-09, runs 48368650136, 48370342813): after the grant list-tasks was refused for 180s with the exact policy attached; AWS docs: running instances keep old credentials until a trivial code/config update. Lab task 5 now runs update-function-configuration; validate() requires it.
+OPEN (2026-12-09, runs 48368650136, 48370342813, 48372726109): list-tasks refused 'no identity-based policy allows' for 180s after the grant, with the exact Query policy attached, even after update-function-configuration (AWS's advice, kept). Wait now 600s; on timeout the harness simulates the policy and reads role/function config. Next run decides.
 DONE: identifiers scrubbed from repo and history; account number is a placeholder; setup is portable (no Mac or personal paths).
 OPEN: redrive tolerance WAIT at 9 observations over 7 days (10 needed); spread 25% of median, under the 50% retire line. The next nightly decides; scheduled report 2026-12-02 02:00 UTC.
 OPEN: receive count across a redrive is not determinate (5, then 4, 4, 4); advisory retired, the floor gates.

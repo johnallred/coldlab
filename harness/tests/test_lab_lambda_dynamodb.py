@@ -165,6 +165,14 @@ class FakeAws:
                 return fail("ResourceNotFoundException")
             self.deleted_groups.add(group)
             return ok()
+        if "simulate-principal-policy" in command:
+            return ok('["implicitDeny", [], true]')
+        if "list-role-policies" in command:
+            return ok('{"PolicyNames": ["ReaderRoleDefaultPolicy", "AllowQuery"]}')
+        if command.startswith("aws iam get-role "):
+            return ok('["arn:aws:iam::1:role/ColdlabLambdaDdb-reader", "arn:aws:iam::1:policy/b"]')
+        if "get-function-configuration" in command:
+            return ok('["arn:aws:iam::1:role/ColdlabLambdaDdb-reader", "Successful"]')
         if "resourcegroupstaggingapi" in command:
             arn = "arn:aws:lambda:us-east-2:1:function:ColdlabLambdaDdb-add-task"
             return ok(json.dumps({"ResourceTagMappingList": [{"ResourceARN": arn}]}))
@@ -323,6 +331,9 @@ class FailuresNameTheirObjective(unittest.TestCase):
         seen = records[0]["measurements"]["diagnostics"]["list_tasks_allowed"]
         self.assertIn("AccessDeniedException", seen["reply"])
         self.assertIn("FunctionError", seen["invoke"])
+        diagnosis = records[0]["measurements"]["diagnostics"]["list_tasks_allowed_diagnosis"]
+        self.assertEqual(set(diagnosis), {"simulate", "inline_policies", "role", "function"})
+        self.assertIn("implicitDeny", diagnosis["simulate"])
 
     def test_a_leaked_function_fails_the_teardown(self):
         self.assertIn("teardown.no_leaks", self.failing(FakeAws(leak=True)))

@@ -293,7 +293,7 @@ with the lab-specific parts in `harness/labs/lambda_dynamodb.py`. That module
 turns each of the lab's learning objectives into one check, so a failed run
 says which objective broke:
 
-[`harness/labs/lambda_dynamodb.py`, line 177](harness/labs/lambda_dynamodb.py#L177)
+[`harness/labs/lambda_dynamodb.py`, line 217](harness/labs/lambda_dynamodb.py#L217)
 
 ```python
     def objective(key: str, problems: list[str], actual) -> Check:

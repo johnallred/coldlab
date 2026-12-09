@@ -221,17 +221,17 @@ aws lambda update-function-configuration --region "$REGION" --function-name "$PR
 aws lambda wait function-updated-v2 --region "$REGION" --function-name "$PREFIX-list-tasks"
 ```
 
-The first real run of this lab skipped that change and was still refused
-three minutes after the grant, with exactly the right policy attached. That
-is the trap: the policy is correct, the error says no policy allows the
-action, and the cause is neither.
+Do not take this step as the whole story yet. The first three automated runs
+of this lab were refused for three minutes after the grant with exactly the
+right policy attached, and the third did make this change. Why is still
+being measured; this paragraph will say once it is known.
 
 IAM changes are also eventually consistent, so the next invocation can still
 be refused for a few seconds:
 
 ```bash
 # step: wait for the new permission to take effect
-# harness waits for: list_tasks_allowed (timeout 180s)
+# harness waits for: list_tasks_allowed (timeout 600s)
 sleep 15
 ```
 

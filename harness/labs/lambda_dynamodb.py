@@ -127,6 +127,46 @@ def _int(text: str) -> int:
         return 0
 
 
+# --- diagnosis when a wait times out ------------------------------------------
+
+def diagnose(run, env: dict, region: str, condition: str) -> dict:
+    """Ask IAM and Lambda directly why a condition never held.
+
+    Added after three runs in which the reader role held exactly the right
+    Query policy and the function was still refused with "no identity-based
+    policy allows". These are the questions that separate the explanations:
+    does IAM's own simulator allow the call, which policies does the role
+    really carry, which role does the function really use, and has its last
+    update finished.
+    """
+    if condition != "list_tasks_allowed":
+        return {}
+    role, table = env["READER_ROLE_NAME"], env["TABLE_ARN"]
+    account = table.split(":")[4]
+    partition = table.split(":")[1]
+    probes = {
+        "simulate": (f"aws iam simulate-principal-policy --policy-source-arn "
+                     f"arn:{partition}:iam::{account}:role/{role} "
+                     f"--action-names dynamodb:Query --resource-arns {table} "
+                     "--query \"EvaluationResults[0].[EvalDecision, "
+                     "MatchedStatements[].SourcePolicyId, "
+                     "PermissionsBoundaryDecisionDetail.AllowedByPermissionsBoundary]\" "
+                     "--output json"),
+        "inline_policies": f"aws iam list-role-policies --role-name {role} --output json",
+        "role": (f"aws iam get-role --role-name {role} --query "
+                 "\"Role.[Arn, PermissionsBoundary.PermissionsBoundaryArn]\" --output json"),
+        "function": (f"aws lambda get-function-configuration --region {region} "
+                     f"--function-name {env['PREFIX']}-list-tasks --query "
+                     "\"[Role, LastUpdateStatus, Description, LastModified]\" --output json"),
+    }
+    found = {}
+    for name, command in probes.items():
+        result = run(command)
+        found[name] = (result.stdout.strip() if result.ok
+                       else f"exit {result.returncode}: {result.stderr.strip()[:300]}")
+    return found
+
+
 # --- observations beyond a step's own output ---------------------------------
 
 def observe_after(run, env: dict, region: str, step_name: str) -> dict:
@@ -291,9 +331,10 @@ def validate(steps: list[Step]) -> list[str]:
                 f"step {step.name!r} invokes without writing the response to a .json "
                 "file, so the function's reply is not checked.")
 
-    # A grant reaches a running function only once its instances are
-    # replaced. The first real run proved it: the right policy, and refusals
-    # for the whole three-minute wait.
+    # AWS's Lambda guide: after adding a permission, update the function so
+    # its running instances, which hold outdated credentials, are replaced.
+    # Necessary per the docs; three real runs show it is not sufficient on
+    # its own within three minutes, and the cause is still open.
     position = {s.name: i for i, s in enumerate(steps)}
     for grant in (s for s in runnable if "put-role-policy" in s.command):
         later = [s for s in steps[position[grant.name] + 1:] if s.command]
