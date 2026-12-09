@@ -25,9 +25,9 @@ after three passing runs against one version.
 ## Health
 
 <!-- health:start -->
-- Runs: **1**
-- Pass rate: **0%** (0 of 1)
-- Median duration: **335s**
+- Runs: **2**
+- Pass rate: **0%** (0 of 2)
+- Median duration: **333s**
 - No check has both passed and failed
 
 Generated from [`../../health/lambda-dynamodb/health.jsonl`](../../health/lambda-dynamodb/health.jsonl) by `python -m harness.report`. Full table in [`../../health/lambda-dynamodb/HEALTH.md`](../../health/lambda-dynamodb/HEALTH.md).
