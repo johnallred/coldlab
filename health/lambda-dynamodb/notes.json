@@ -1,0 +1,7 @@
+{
+  "_about": "Written by hand. One note per run of the lambda-dynamodb lab that needs explaining, keyed by the run's started_at in health/lambda-dynamodb/health.jsonl. The health page shows these labelled as notes. A key that matches no run fails the tests.",
+  "2026-12-09T18:01:34+00:00": "The first run in AWS. Objectives 1 to 3 and teardown passed. After the reader role was granted Query, the function was still refused for the whole 180s wait, and the record kept no reply to say why. Fixed for the next run: each wait now keeps what it last saw.",
+  "2026-12-09T18:09:59+00:00": "Same wait, same timeout. The function's last reply was AccessDeniedException ('no identity-based policy allows'), with exactly the right policy attached. Following AWS's Lambda guidance, the lab now updates the function after a grant to replace its running instances.",
+  "2026-12-09T18:21:40+00:00": "The update ran and the wait still timed out at 180s, so that was not the whole cause. The wait was raised to 600s, and the harness now asks IAM's policy simulator for a diagnosis if it times out again.",
+  "2026-12-09T18:32:28+00:00": "The first pass. The grant reached the function after 314s: the earlier runs had stopped waiting too soon, and the policy was right every time. The lab now tells learners to expect a wait of minutes."
+}

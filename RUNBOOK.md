@@ -756,16 +756,16 @@ reading what it records:
   Thirty minutes later `Lab health (lambda-dynamodb)` does the same for the
   second lab, into `health/lambda-dynamodb/`.
 - **The health page** at <https://johnallred.github.io/coldlab/> (or your own
-  repository's Pages site) is regenerated after each SQS run. It does not
-  show the second lab yet; that lab's figures are in
-  `lab/lambda-dynamodb/README.md`. If it does not
+  repository's Pages site) is regenerated after each run of either lab, with
+  a section for each. If it does not
   appear, Pages needs turning on once: **Settings → Pages → Source: GitHub
   Actions**, without choosing a suggested workflow, then run `Health page` by
   hand from the Actions tab.
 - **When a run fails**, read why on that page or in the run's log. If the cause
   is worth explaining to a reader, add a short note for that run to
-  `health/notes.json`, keyed by its `started_at`; the page shows it beside the
-  run, labelled as written by hand.
+  `health/notes.json` (or `health/lambda-dynamodb/notes.json` for the second
+  lab), keyed by its `started_at`; the page shows it beside the run, labelled
+  as written by hand.
 - **The one open decision**, whether the redrive timing check should start
   failing runs, is answered from the record by `python -m harness.tolerance`.
   It needs about ten observations across seven days.

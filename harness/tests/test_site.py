@@ -85,6 +85,43 @@ class TestBuildFromTheRealRecord(unittest.TestCase):
         self.assertNotIn("<script", page)
 
 
+class TestEveryLab(unittest.TestCase):
+    """Each lab gets its own section, from its own record."""
+
+    def setUp(self):
+        self.sqs = [record(1, True, 400, redrive=120, run_completed=True)]
+        other = dict(site.LABS[1])
+        rec = record(2, False, 300, error="Timeout: never true", run_completed=False)
+        rec["measurements"] = {"waits": {"list_tasks_allowed": 314.4}}
+        self.other = [rec]
+        self.page = site.render(self.sqs, {}, [(other, self.other, {})])
+        self.seen = text(self.page)
+
+    def test_each_lab_has_a_section_and_an_overview_row(self):
+        for spec in site.LABS:
+            self.assertIn(f'<section id="{spec["lab"]}">', self.page)
+            self.assertIn(f'href="#{spec["lab"]}"', self.page)
+        self.assertIn("2 hands-on AWS labs", self.seen)
+
+    def test_a_lab_figures_come_from_its_own_record(self):
+        sqs, other = self.page.split('<section id="lambda-dynamodb">')
+        self.assertIn("Pass rate 100%", text(sqs.split('<section id="sqs-retry">')[1]))
+        self.assertIn("Pass rate 0%", text(other))
+
+    def test_each_lab_shows_its_own_measurement_column(self):
+        other = text(self.page.split('<section id="lambda-dynamodb">')[1])
+        self.assertIn("Grant wait", other)
+        self.assertIn("314s", other)
+        self.assertNotIn("Redrive timing", other)
+
+    def test_the_real_records_build(self):
+        with tempfile.TemporaryDirectory() as out:
+            page = site.build(report.load_records(ROOT / "health" / "health.jsonl"), out,
+                              {}, site.other_labs()).read_text(encoding="utf-8")
+        for spec in site.LABS:
+            self.assertIn(f'<section id="{spec["lab"]}">', page)
+
+
 class TestRepositoryLinks(unittest.TestCase):
     def test_a_copy_links_to_itself(self):
         import importlib, os
@@ -114,6 +151,12 @@ class TestNotes(unittest.TestCase):
         notes = site.load_notes(ROOT / "health" / "notes.json")
         self.assertTrue(notes, "no notes loaded, so this check is checking nothing")
         self.assertEqual(sorted(set(notes) - runs), [])
+
+    def test_every_other_labs_note_belongs_to_one_of_its_runs(self):
+        for spec, records, notes in site.other_labs():
+            runs = {r["started_at"] for r in records}
+            with self.subTest(spec["lab"]):
+                self.assertEqual(sorted(set(notes) - runs), [])
 
     # Deliberately no test that every failed run has a note: the nightly run
     # executes these tests before the lab, so such a test would turn the first

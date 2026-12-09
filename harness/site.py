@@ -3,14 +3,16 @@
     python -m harness.site --out _site
 
 Writes one self-contained HTML page (no JavaScript, no external assets) that
-says how often the lab passes, how long it takes, which checks are flaky, and
-what each recorded run did. GitHub Pages publishes it after every nightly run.
+says, for each lab, how often it passes, how long it takes, which checks are
+flaky, and what each recorded run did. GitHub Pages publishes it after every
+nightly run of either lab.
 
-Every figure comes from `health/health.jsonl` through `report.summarize` and
-`tolerance.assess`, the same functions that write HEALTH.md and the README
-block, so the page cannot disagree with them. There is no hand-written number
-on it. The one hand-written part, a note explaining a run, comes from
-`health/notes.json` and is labelled as a note wherever it appears. This project has watched hand-kept claims about its own record go stale
+Every figure comes from a lab's own record (`health/health.jsonl` for
+sqs-retry, `health/<lab>/health.jsonl` for the others) through
+`report.summarize` and `tolerance.assess`, the same functions that write
+HEALTH.md and the README blocks, so the page cannot disagree with them. There is no hand-written number
+on it. The one hand-written part, a note explaining a run, comes from the
+lab's `notes.json` beside its record and is labelled as a note wherever it appears. This project has watched hand-kept claims about its own record go stale
 within three runs; a page that quotes the record must be generated from it.
 """
 
@@ -29,6 +31,24 @@ ROOT = Path(__file__).resolve().parents[1]
 #: whichever repository is running, so a copy of this project links to itself
 #: rather than to the original. Run locally, it falls back to the original.
 REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "johnallred/coldlab")
+
+#: Each lab on the page, in order. `extra` is one run-table column that only
+#: means something for that lab: the redrive time for the SQS lab, and for the
+#: Lambda lab how long the reader role's new permission took to arrive, which
+#: is the figure its first three failures turned on.
+LABS = [
+    {"lab": "sqs-retry", "title": "Retrying with SQS",
+     "record": "health/health.jsonl", "notes": "health/notes.json",
+     "summary": "a message that fails until it lands in a dead-letter queue, and one "
+                "that recovers on its third attempt",
+     "extra": ("Redrive", ("redrive_seconds",)), "tolerance": True},
+    {"lab": "lambda-dynamodb", "title": "Lambda with DynamoDB",
+     "record": "health/lambda-dynamodb/health.jsonl",
+     "notes": "health/lambda-dynamodb/notes.json",
+     "summary": "two functions against a table, a deliberate AccessDeniedException fixed "
+                "with one action on one table, and a conditional write",
+     "extra": ("Grant wait", ("waits", "list_tasks_allowed")), "tolerance": False},
+]
 
 #: Columns in the per-check grid. Older runs stay in the runs table and in the
 #: record; the grid is for spotting a pattern, and a pattern is recent.
@@ -89,6 +109,13 @@ def mark(ok: bool | None) -> str:
     return '<span class="bad" title="failed">✗<span hidden> failed</span></span>'
 
 
+def measurement(record: dict, path: tuple[str, ...]):
+    value = record.get("measurements") or {}
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
 def tiles(summary: dict, records: list[dict]) -> list[str]:
     last = max(records, key=lambda r: r["started_at"])
     median = summary["median_seconds"]
@@ -109,9 +136,9 @@ def tiles(summary: dict, records: list[dict]) -> list[str]:
     return out
 
 
-def flaky_section(summary: dict) -> list[str]:
+def flaky_section(summary: dict, h: str = "h2") -> list[str]:
     flaky = sorted(n for n, c in summary["checks"].items() if c["flaky"])
-    out = ["<h2>Flaky checks</h2>"]
+    out = [f"<{h}>Flaky checks</{h}>"]
     if not flaky:
         return out + ["<p>No check has both passed and failed yet.</p>"]
     out.append("<p>These have both passed and failed. A check that sometimes fails is "
@@ -126,11 +153,11 @@ def flaky_section(summary: dict) -> list[str]:
     return out + ["</ul>"]
 
 
-def tolerance_section(records: list[dict]) -> list[str]:
+def tolerance_section(records: list[dict], h: str = "h2") -> list[str]:
     assessment = tolerance.assess(records)
     if not assessment.observations:
         return []
-    out = ["<h2>Redrive timing</h2>",
+    out = [f"<{h}>Redrive timing</{h}>",
            f"<p>The redrive check is advisory until the record can set its tolerance. "
            f"Verdict: <b>{esc(assessment.verdict)}</b>; "
            + esc("; ".join(assessment.reasons)) + ".</p>"]
@@ -141,12 +168,13 @@ def tolerance_section(records: list[dict]) -> list[str]:
     return out + [f"<p>Observed: {esc(seen)}.</p>"]
 
 
-def publishing_section(records: list[dict], lab: str = "sqs-retry") -> list[str]:
+def publishing_section(records: list[dict], lab: str = "sqs-retry",
+                       h: str = "h2") -> list[str]:
     """Which version learners get, and what the newest one still needs."""
     channels = publish.load_channels(ROOT, lab)
     state = publish.assess(records, channels, publish.lab_version(ROOT, lab))
     prod = channels.get("prod")
-    out = ["<h2>Published to learners</h2>",
+    out = [f"<{h}>Published to learners</{h}>",
            "<p>Learners get a frozen copy of the lab, not whatever is on <code>main</code>. "
            "A new version is promoted only after "
            f"{publish.PROMOTE_AFTER} consecutive passing runs against that exact content, "
@@ -168,20 +196,24 @@ def publishing_section(records: list[dict], lab: str = "sqs-retry") -> list[str]
     return out + ["</ul>"]
 
 
-def runs_table(records: list[dict], notes: dict[str, str] | None = None) -> list[str]:
+def runs_table(records: list[dict], notes: dict[str, str] | None = None,
+               h: str = "h2", notes_path: str = "health/notes.json",
+               extra: tuple[str, tuple[str, ...]] = ("Redrive", ("redrive_seconds",))
+               ) -> list[str]:
     notes = notes or {}
-    out = ["<h2>Every run</h2>", "<table>",
+    label, path = extra
+    out = [f"<{h}>Every run</{h}>", "<table>",
            "<caption>Newest first. Failing advisory checks are listed but do not "
            "fail a run. Notes are written by hand in "
-           f'<a href="{REPO}/blob/main/health/notes.json">health/notes.json</a>; '
+           f'<a href="{REPO}/blob/main/{notes_path}">{esc(notes_path)}</a>; '
            "everything else is generated.</caption>",
            "<thead><tr><th scope=col>Started (UTC)</th><th scope=col>Result</th>"
-           "<th scope=col>Duration</th><th scope=col>Version</th><th scope=col>Redrive</th>"
+           f"<th scope=col>Duration</th><th scope=col>Version</th><th scope=col>{esc(label)}</th>"
            "<th scope=col>Failed checks</th><th scope=col>Stopped by</th></tr></thead><tbody>"]
     for r in sorted(records, key=lambda r: r["started_at"], reverse=True):
         result = ('<span class="ok">✓ passed</span>' if r.get("passed")
                   else '<span class="bad">✗ failed</span>')
-        redrive = (r.get("measurements") or {}).get("redrive_seconds")
+        redrive = measurement(r, path)
         checks = ", ".join(
             f"<code>{esc(c['name'])}</code>" + ("" if c.get("gating", True) else " (advisory)")
             for c in failing(r)) or ("none" if r.get("passed")
@@ -191,7 +223,7 @@ def runs_table(records: list[dict], notes: dict[str, str] | None = None) -> list
             f"<tr><td>{esc(r['started_at'][:16].replace('T', ' '))}</td><td>{result}</td>"
             f"<td class=n>{'' if seconds is None else f'{seconds:.0f}s'}</td>"
             f"<td><code>{esc(r.get('lab_version') or '')}</code></td>"
-            f"<td class=n>{'' if redrive is None else f'{redrive:.0f}s'}</td>"
+            f"<td class=n>{'' if not isinstance(redrive, (int, float)) else f'{redrive:.0f}s'}</td>"
             f"<td>{checks}</td><td>{esc(first_line(r.get('error')))}</td></tr>")
         note = notes.get(r["started_at"])
         if note:
@@ -200,13 +232,13 @@ def runs_table(records: list[dict], notes: dict[str, str] | None = None) -> list
     return out + ["</tbody></table>"]
 
 
-def grid(records: list[dict]) -> list[str]:
+def grid(records: list[dict], h: str = "h2") -> list[str]:
     recent = sorted(records, key=lambda r: r["started_at"])[-GRID_RUNS:]
     names = sorted({c["name"] for r in recent for c in r.get("checks", [])})
     gating = {c["name"]: c.get("gating", True) for r in recent for c in r.get("checks", [])}
     head = "".join(f"<th scope=col>{esc(r['started_at'][5:10])}<br>"
                    f"{esc(r['started_at'][11:16])}</th>" for r in recent)
-    out = ["<h2>Each check, run by run</h2>", '<table class="grid">',
+    out = [f"<{h}>Each check, run by run</{h}>", '<table class="grid">',
            f"<caption>The last {len(recent)} runs, oldest on the left. – means the "
            "check did not run, because the run stopped before it.</caption>",
            f"<thead><tr><th scope=col>Check</th>{head}</tr></thead><tbody>"]
@@ -220,51 +252,112 @@ def grid(records: list[dict]) -> list[str]:
     return out + ["</tbody></table>"]
 
 
-def render(records: list[dict], notes: dict[str, str] | None = None) -> str:
+def lab_section(spec: dict, records: list[dict], notes: dict[str, str] | None) -> list[str]:
+    """One lab's figures, under its own heading and anchor."""
+    lab = spec["lab"]
+    out = [f'<section id="{esc(lab)}">',
+           f"<h2>{esc(spec['title'])} <small><code>{esc(lab)}</code></small></h2>",
+           f"<p>{esc(spec['summary'][0].upper() + spec['summary'][1:])}. "
+           f'<a href="{REPO}/blob/main/lab/{esc(lab)}/lab.md">The lab document</a>, '
+           f'<a href="{REPO}/blob/main/{esc(spec["record"])}">its record</a>.</p>']
+    if not records:
+        return out + ["<p>No runs recorded yet.</p>", "</section>"]
     summary = report.summarize(records)
+    out += tiles(summary, records)
+    out += publishing_section(records, lab, h="h3")
+    out += flaky_section(summary, h="h3")
+    if spec.get("tolerance"):
+        out += tolerance_section(records, h="h3")
+    out += runs_table(records, notes, h="h3", notes_path=spec["notes"], extra=spec["extra"])
+    out += grid(records, h="h3")
+    first = min(r["started_at"] for r in records)[:10]
+    last = max(r["started_at"] for r in records)[:16].replace("T", " ")
+    out.append(f"<p class=lede>{summary['runs']} records, {esc(first)} to {esc(last)} UTC.</p>")
+    return out + ["</section>"]
+
+
+def overview(labs: list[tuple[dict, list[dict]]]) -> list[str]:
+    """One row per lab, linking to its section."""
+    out = ["<table>", "<caption>Each lab, from its own record.</caption>",
+           "<thead><tr><th scope=col>Lab</th><th scope=col>Runs</th>"
+           "<th scope=col>Pass rate</th><th scope=col>Last run</th>"
+           "<th scope=col>Published version</th></tr></thead><tbody>"]
+    for spec, records in labs:
+        name = f'<a href="#{esc(spec["lab"])}">{esc(spec["title"])}</a>'
+        if not records:
+            out.append(f"<tr><td>{name}</td><td class=n>0</td><td></td><td></td><td></td></tr>")
+            continue
+        summary = report.summarize(records)
+        last = max(records, key=lambda r: r["started_at"])
+        prod = publish.load_channels(ROOT, spec["lab"]).get("prod")
+        out.append(
+            f"<tr><td>{name}</td><td class=n>{summary['runs']}</td>"
+            f"<td class=n>{summary['pass_rate'] * 100:.0f}%</td>"
+            f"<td>{mark(bool(last.get('passed')))} "
+            f"{esc(last['started_at'][:16].replace('T', ' '))}</td>"
+            f"<td><code>{esc(prod['version']) if prod else 'none yet'}</code></td></tr>")
+    return out + ["</tbody></table>"]
+
+
+def render(records: list[dict], notes: dict[str, str] | None = None,
+           more: list[tuple[dict, list[dict], dict[str, str]]] | None = None) -> str:
+    """The page. `records` and `notes` are the SQS lab's; `more` adds other labs.
+
+    Called with the SQS lab alone, the page is what it was before there was a
+    second lab, so its tests did not move.
+    """
+    labs = [(LABS[0], records, notes)] + list(more or [])
     body = [
         "<h1>coldlab lab health</h1>",
-        '<p class="lede">One hands-on AWS lab, provisioned, run, checked and torn down '
-        "every night, with every run recorded.</p>",
-        f'<p>The harness deploys the lab with the AWS CDK, runs the commands '
-        f'<a href="{REPO}/blob/main/lab/sqs-retry/lab.md">the lab document</a> tells a '
-        "student to type, asserts on what AWS actually did, tears the stack down and "
-        "proves nothing was left behind. This page is generated from "
-        f'<a href="{REPO}/blob/main/health/health.jsonl">the record</a> after each run; '
-        "nothing on it is written by hand. What it does not prove, including account "
-        f'vending and a catalogue of labs, is listed in <a href="{REPO}#what-it-deliberately-does-not-prove">'
-        "the README</a>.</p>",
+        '<p class="lede">'
+        + ("One hands-on AWS lab" if len(labs) == 1
+           else f"{len(labs)} hands-on AWS labs")
+        + ", each provisioned, run, checked and torn down every night, with every "
+        "run recorded.</p>",
+        "<p>The harness deploys each lab with the AWS CDK, runs the commands "
+        "its lab document tells a student to type, asserts on what AWS actually "
+        "did, tears the stack down and proves nothing was left behind. This page "
+        "is generated from each lab's record after every run; nothing on it is "
+        "written by hand except notes, which are labelled. What it does not prove, "
+        f'including account vending and a catalogue of labs, is listed in <a href="{REPO}'
+        '#what-it-deliberately-does-not-prove">the README</a>.</p>',
     ]
-    if not records:
+    if not any(r for _, r, _ in labs):
         body.append("<p>No runs recorded yet.</p>")
     else:
-        body += tiles(summary, records)
-        body += publishing_section(records)
-        body += flaky_section(summary)
-        body += tolerance_section(records)
-        body += runs_table(records, notes)
-        body += grid(records)
-        first = min(r["started_at"] for r in records)[:10]
-        last = max(r["started_at"] for r in records)[:16].replace("T", " ")
+        if len(labs) > 1:
+            body += overview([(spec, recs) for spec, recs, _ in labs])
+        for spec, recs, lab_notes in labs:
+            body += lab_section(spec, recs, lab_notes)
+        total = sum(len(r) for _, r, _ in labs)
         body.append(f"<footer>Generated by <code>python -m harness.site</code> from "
-                    f"{summary['runs']} records, {esc(first)} to {esc(last)} UTC. "
+                    f"{total} records across {len(labs)} "
+                    f"{'lab' if len(labs) == 1 else 'labs'}. "
                     f'Source: <a href="{REPO}">{esc(REPO)}</a>.</footer>')
     return ("<!DOCTYPE html>\n<html lang=en>\n<head>\n<meta charset=utf-8>\n"
             '<meta name=viewport content="width=device-width, initial-scale=1">\n'
             "<title>coldlab lab health</title>\n"
-            '<meta name=description content="Nightly health of a hands-on AWS lab: '
+            '<meta name=description content="Nightly health of hands-on AWS labs: '
             'pass rate, duration, flaky checks and every recorded run.">\n'
             f"<style>{STYLE}</style>\n</head>\n<body>\n<main>\n"
             + "\n".join(body) + "\n</main>\n</body>\n</html>\n")
 
 
 def build(records: list[dict], out: str | Path,
-          notes: dict[str, str] | None = None) -> Path:
+          notes: dict[str, str] | None = None,
+          more: list[tuple[dict, list[dict], dict[str, str]]] | None = None) -> Path:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     page = out / "index.html"
-    page.write_text(render(records, notes), encoding="utf-8")
+    page.write_text(render(records, notes, more), encoding="utf-8")
     return page
+
+
+def other_labs(root: Path = ROOT) -> list[tuple[dict, list[dict], dict[str, str]]]:
+    """Every lab after the first, read from its own record and notes."""
+    return [(spec, report.load_records(root / spec["record"])
+             if (root / spec["record"]).exists() else [],
+             load_notes(root / spec["notes"])) for spec in LABS[1:]]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -273,7 +366,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--notes", default=str(ROOT / "health" / "notes.json"))
     parser.add_argument("--out", default=str(ROOT / "_site"))
     args = parser.parse_args(argv)
-    page = build(report.load_records(args.record), args.out, load_notes(args.notes))
+    page = build(report.load_records(args.record), args.out, load_notes(args.notes),
+                 other_labs())
     print(f"wrote {page}")
     return 0
 
