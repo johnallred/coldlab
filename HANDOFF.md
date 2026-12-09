@@ -5,8 +5,8 @@ DONE: cost measured, AWS ~$0.00003 a run vs $0.051 of CI time; wall clock is the
 DONE: health page (harness/site.py, pages.yml) with "What happened" notes from health/notes.json.
 DONE: publishing by version (harness/publish.py): promote after 3 consecutive passes on that exact content, rollback recorded.
 DONE: learner sandbox (learner-role.yaml, lab/sqs-retry/sandbox.yaml, harness/sandbox.py via the IAM policy simulator); RUNBOOK Step 13.
-DONE (2026-12-09): lab/lambda-dynamodb built: table + writer/reader roles with a boundary (ColdlabLambdaDdb), CLI steps, 5 objective checks, sandbox.yaml (30 lines), learner-role-lambda-dynamodb.yaml, harness/labrun.py + harness/labs/; sqs-retry path untouched.
-FAILED (2026-12-09 run 48368650136): lambda-dynamodb objectives 1-3 and teardown passed; after the grant (stored correctly) list-tasks still failed for 180s; cause unrecorded, so polled conditions now keep their last reply in measurements.diagnostics. Rerun to read it.
+DONE (2026-12-09): lab/lambda-dynamodb built: table + writer/reader roles with a boundary (ColdlabLambdaDdb), CLI steps, 5 objective checks, sandbox.yaml (31 lines), learner-role-lambda-dynamodb.yaml, harness/labrun.py + harness/labs/; sqs-retry path untouched.
+FIXED (2026-12-09, runs 48368650136, 48370342813): after the grant list-tasks was refused for 180s with the exact policy attached; AWS docs: running instances keep old credentials until a trivial code/config update. Lab task 5 now runs update-function-configuration; validate() requires it.
 DONE: identifiers scrubbed from repo and history; account number is a placeholder; setup is portable (no Mac or personal paths).
 OPEN: redrive tolerance WAIT at 9 observations over 7 days (10 needed); spread 25% of median, under the 50% retire line. The next nightly decides; scheduled report 2026-12-02 02:00 UTC.
 OPEN: receive count across a redrive is not determinate (5, then 4, 4, 4); advisory retired, the floor gates.
@@ -15,6 +15,6 @@ OPEN: warm stack would cut the dominant cost but delete the teardown check that 
 FINDING: CDK's CloudFormation execution role is AdministratorAccess; the learner boundary does not cover the deployer.
 NEXT (John): push the lambda-dynamodb commit; redeploy coldlab-oidc with LambdaDdbStackName (RUNBOOK Step 14), then run lambda-dynamodb-health.yml by hand until 3 passes, then schedule it.
 NEXT (John): deploy coldlab-learner and coldlab-learner-ddb, run both sandbox checks (RUNBOOK Steps 13 and 14).
-WALKTHROUGH (2026-12-09): 10 stops, Stop 10 the second lab; test_walkthrough fails if an excerpt drifts (refill line numbers with a script, never by hand). README count 217.
+WALKTHROUGH (2026-12-09): 10 stops, Stop 10 the second lab; test_walkthrough fails if an excerpt drifts (refill line numbers with a script, never by hand). README count 218.
 FIXED (2026-11-30): test_the_real_record_says_wait pinned the record's state and, run at the start of the nightly, failed it (run 46527683547) so no lab ran; now checks the rule. Safety teardown only runs once credentials were configured.
 ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).

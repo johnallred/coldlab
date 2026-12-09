@@ -50,6 +50,9 @@ must_allow:
   - why: grant the reader role Query, task 5
     action: iam:PutRolePolicy
     resource: "arn:{partition}:iam::{account}:role/{stack}-reader"
+  - why: replace the running instances after the grant, task 5
+    action: lambda:UpdateFunctionConfiguration
+    resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-list-tasks"
   - why: deploy the changed function, task 6
     action: lambda:UpdateFunctionCode
     resource: "arn:{partition}:lambda:{region}:{account}:function:{stack}-add-task"

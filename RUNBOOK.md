@@ -631,7 +631,7 @@ python -m harness.sandbox --lab lambda-dynamodb --role coldlab-learner-ddb \
   --stack ColdlabLambdaDdb
 ```
 
-**Check:** `30 of 30 requirements hold`, with the same `RISK deployer` line
+**Check:** `31 of 31 requirements hold`, with the same `RISK deployer` line
 as Step 13 while the CDK execution role has `AdministratorAccess`.
 
 ## If something goes wrong

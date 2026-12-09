@@ -54,6 +54,7 @@ class FakeAws:
         self.leak = leak
         self.denied_invocations = 0
         self.deleted_groups = set()
+        self.pending_policy = None
 
     def __call__(self, command, cwd=None, env=None, timeout=600, check=False):
         self.commands.append(command)
@@ -107,6 +108,12 @@ class FakeAws:
             return ok("{}")
         if "lambda wait" in command or "update-function-code" in command:
             return ok("{}")
+        if "update-function-configuration" in command:
+            # What the docs say and the first real run showed: a grant reaches
+            # list-tasks only when its running instances are replaced.
+            if "list-tasks" in command and self.pending_policy:
+                self.policy, self.pending_policy = self.pending_policy, None
+            return ok("{}")
         if "lambda invoke" in command:
             out = command.split()[-1]
             if "list-tasks" in command:
@@ -134,7 +141,7 @@ class FakeAws:
                 return ok("1\n")
             return fail("ResourceNotFoundException")
         if "put-role-policy" in command:
-            self.policy = "AllowQuery"
+            self.pending_policy = "AllowQuery"
             return ok()
         if "get-role-policy" in command:
             statement = ({"Effect": "Allow", "Action": "dynamodb:*", "Resource": "*"}
@@ -143,7 +150,8 @@ class FakeAws:
             return ok(json.dumps({"PolicyDocument": {"Version": "2012-10-17",
                                                      "Statement": [statement]}}))
         if "delete-role-policy" in command:
-            had, self.policy = self.policy, None
+            had = self.policy or self.pending_policy
+            self.policy = self.pending_policy = None
             return ok() if had else fail("NoSuchEntity")
         if "delete-function" in command:
             name = command.split("--function-name ")[1].split()[0].strip('"')
@@ -218,11 +226,20 @@ class TheDocument(unittest.TestCase):
             "wildcard": [Step("y", command=grant.replace("{}", '"Action":"dynamodb:*"'))],
             "two grants": [Step("y", command=grant)],
         }
+        refresh = Step("r", command='aws lambda update-function-configuration '
+                                    '--region "$REGION" --function-name "$PREFIX-list-tasks"')
         for defect, extra in cases.items():
             with self.subTest(defect):
-                steps = base + [Step(lab.GRANT, command=grant)] + extra
+                steps = base + [Step(lab.GRANT, command=grant), refresh] + extra
                 self.assertTrue(lab.validate(steps), defect)
-        self.assertEqual(lab.validate(base + [Step(lab.GRANT, command=grant)]), [])
+        self.assertEqual(lab.validate(base + [Step(lab.GRANT, command=grant), refresh]), [])
+
+    def test_a_grant_without_replacing_the_instances_is_rejected(self):
+        base = [Step(name, command="cat x.json") for name in lab.STEP_NAMES
+                if name != lab.GRANT]
+        grant = Step(lab.GRANT, command="aws iam put-role-policy --role-name r")
+        problems = lab.validate(base + [grant])
+        self.assertTrue(any("old credentials" in p for p in problems), problems)
 
 
 class AGreenRun(unittest.TestCase):
@@ -296,8 +313,8 @@ class FailuresNameTheirObjective(unittest.TestCase):
 
         def never_allowed(command, **kw):
             result = fake_put(command, **kw)
-            if "put-role-policy" in command:
-                fake.policy = None
+            if "put-role-policy" in command or "update-function-configuration" in command:
+                fake.policy = fake.pending_policy = None
             return result
 
         with mock.patch("harness.shell.time.monotonic", side_effect=range(0, 10**6, 100)):

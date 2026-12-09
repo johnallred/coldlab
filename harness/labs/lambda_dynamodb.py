@@ -291,6 +291,23 @@ def validate(steps: list[Step]) -> list[str]:
                 f"step {step.name!r} invokes without writing the response to a .json "
                 "file, so the function's reply is not checked.")
 
+    # A grant reaches a running function only once its instances are
+    # replaced. The first real run proved it: the right policy, and refusals
+    # for the whole three-minute wait.
+    position = {s.name: i for i, s in enumerate(steps)}
+    for grant in (s for s in runnable if "put-role-policy" in s.command):
+        later = [s for s in steps[position[grant.name] + 1:] if s.command]
+        refresh = next((i for i, s in enumerate(later)
+                        if "update-function-configuration" in s.command
+                        and "list-tasks" in s.command), None)
+        invoke = next((i for i, s in enumerate(later)
+                       if "lambda invoke" in s.command and "list-tasks" in s.command), None)
+        if refresh is None or (invoke is not None and invoke < refresh):
+            problems.append(
+                f"step {grant.name!r} grants a permission but list-tasks is not "
+                "updated before its next invocation, so its running instances "
+                "keep the old credentials.")
+
     grants = [s for s in runnable if "put-role-policy" in s.command]
     if len(grants) != 1:
         problems.append(f"expected exactly one put-role-policy step, found {len(grants)}")

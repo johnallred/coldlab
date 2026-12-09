@@ -204,8 +204,30 @@ delete every table in the account. The fix the error asks for is narrower:
 aws iam put-role-policy --role-name "$READER_ROLE_NAME" --policy-name AllowQuery --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"dynamodb:Query\",\"Resource\":\"$TABLE_ARN\"}]}"
 ```
 
-IAM changes are eventually consistent, so the next invocation can still be
-refused for a few seconds:
+The policy is in place, and the function will still be refused. A running
+function keeps the credentials it started with, so the instance that already
+failed carries on failing with the old permissions. AWS's guidance is to make
+a trivial change to the function's code or configuration after adding a
+permission, which replaces the running instances. A new description is the
+smallest such change:
+
+```bash
+# step: replace the running list-tasks instances
+aws lambda update-function-configuration --region "$REGION" --function-name "$PREFIX-list-tasks" --description "Query allowed"
+```
+
+```bash
+# step: wait for the list-tasks update to finish
+aws lambda wait function-updated-v2 --region "$REGION" --function-name "$PREFIX-list-tasks"
+```
+
+The first real run of this lab skipped that change and was still refused
+three minutes after the grant, with exactly the right policy attached. That
+is the trap: the policy is correct, the error says no policy allows the
+action, and the cause is neither.
+
+IAM changes are also eventually consistent, so the next invocation can still
+be refused for a few seconds:
 
 ```bash
 # step: wait for the new permission to take effect
