@@ -12,7 +12,9 @@ until this tour is updated.
 
 ## How coldlab works, in one paragraph
 
-coldlab tests a hands-on AWS lab the way a student would meet it. The lab is a
+coldlab tests hands-on AWS labs the way a student would meet them. There are
+two, one on SQS retries and one on Lambda with DynamoDB, and the tour follows
+the first, then shows what the second added. The lab is a
 Markdown document of instructions with shell commands in it. Every night, a
 GitHub Actions workflow deploys the lab's infrastructure into a real AWS
 account with CDK, pulls the commands out of the lab document and runs them,
@@ -20,6 +22,9 @@ checks that the results match what the lab promises, tears everything down,
 and then asks AWS directly whether anything survived. Each run is appended to a
 health record. When the record shows three passing runs in a row on the same
 version of the lab, that version is copied to `published/` for learners.
+
+Each lab runs that way every night: the SQS lab at 09:17 UTC and the Lambda
+and DynamoDB lab thirty minutes later.
 
 ## The folders
 
@@ -41,10 +46,11 @@ harness/               the Python that runs, checks and records a lab
 health/                the record: health.jsonl and the generated HEALTH.md
 published/             frozen copies of the lab that learners get
 bootstrap/             one-time account setup: CI role, budget, learner role
-.github/workflows/     the nightly run, the harness tests, the Pages site
+.github/workflows/     the nightly runs (one per lab), the harness tests, the Pages site
 ```
 
-The tour follows one nightly run from start to finish.
+The tour follows one nightly run of the SQS lab from start to finish, then
+Stop 10 shows the second lab.
 
 ## Stop 1: the lab is the test
 
@@ -287,11 +293,17 @@ MAX_RECEIVE_COUNT = 3
 
 ## Stop 10: a second lab
 
-`lab/lambda-dynamodb/` is a second lab, published and run nightly since it
-passed three times in a row. `run.py` hands it to `harness/labrun.py`, which runs the same loop
-with the lab-specific parts in `harness/labs/lambda_dynamodb.py`. That module
-turns each of the lab's learning objectives into one check, so a failed run
-says which objective broke:
+`lab/lambda-dynamodb/` is the second lab: learners create two Lambda
+functions against a DynamoDB table, fix a deliberate `AccessDeniedException`
+with a one-action policy, and add a conditional write. It has its own
+infrastructure in `lab/lambda-dynamodb/infra/`, its own workflow, and its own
+record in `health/lambda-dynamodb/`.
+
+`run.py` keeps its own loop for the SQS lab and hands any other lab to
+`harness/labrun.py`, which runs the same loop with the lab-specific parts in
+`harness/labs/lambda_dynamodb.py`. That module turns each of the lab's
+learning objectives into one check, so a failed run says which objective
+broke:
 
 [`harness/labs/lambda_dynamodb.py`, line 217](harness/labs/lambda_dynamodb.py#L217)
 
@@ -312,11 +324,50 @@ item but not query, so the learner's first list function fails with
         reader = function_role("reader", ["dynamodb:GetItem"])
 ```
 
+This lab has learners create resources the stack does not own, so `cdk
+destroy` alone would leave them behind. Before destroying, the loop asks the
+lab's module to remove them, whether or not the lab's own cleanup steps ran:
+
+[`harness/labrun.py`, line 181](harness/labrun.py#L181)
+
+```python
+            removed = module.cleanup(run, env, args.region)
+            obs["cleanup_removed"] = len(removed)
+```
+
+The second lab's first three runs failed at the same wait, after the reader
+role was granted `Query`, with exactly the right policy attached. The record
+could not say why, so the loop now keeps what each wait last saw and, when one
+times out, asks the lab's module to diagnose it:
+
+[`harness/labrun.py`, line 101](harness/labrun.py#L101)
+
+```python
+                if hasattr(module, "diagnose"):
+                    found = module.diagnose(run, env, region, step.wait_for)
+                    if found:
+                        notes[f"{step.wait_for}_diagnosis"] = found
+```
+
+The next run, given a longer wait, passed: the permission took about five
+minutes to reach the function, and the earlier runs had stopped waiting at
+three. The lab document now allows for it, and that wait is the clearest
+example in this project of a test that was right about the outcome and wrong
+about the time:
+
+[`lab/lambda-dynamodb/lab.md`, line 241](lab/lambda-dynamodb/lab.md#L241)
+
+```bash
+# harness waits for: list_tasks_allowed (timeout 600s)
+sleep 300
+```
+
 ## Where to go next
 
 - `RUNBOOK.md` walks through setting up your own copy, step by step.
-- `README.md` shows the current phase table and lab health, both generated
-  from the record rather than typed.
+- `README.md` shows the current phase table and the SQS lab's health, both
+  generated from the record rather than typed.
+  `lab/lambda-dynamodb/README.md` shows the second lab's.
 - `Ten findings from building coldlab.md` collects what the real runs taught.
 - `harness/tests/` runs everything in this tour that does not need AWS:
   `python -m unittest discover -s harness/tests -t .`

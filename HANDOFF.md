@@ -15,6 +15,6 @@ OPEN: warm stack would cut the dominant cost but delete the teardown check that 
 FINDING: CDK's CloudFormation execution role is AdministratorAccess; the learner boundary does not cover the deployer.
 DONE (2026-12-09): lambda-dynamodb 3 passes on 6a402782293a, promoted to published/; workflow now nightly 09:47 UTC (SQS lab 09:17, same concurrency group). NEXT (John): push. Watch grant wait; raise limit if it nears 600s.
 DONE (2026-12-09): coldlab-learner-ddb deployed; sandbox check 31 of 31 hold (5 escalation routes explicitDeny), plus the known RISK deployer finding. coldlab-learner (Step 13) still to check.
-WALKTHROUGH (2026-12-09): 10 stops, Stop 10 the second lab; test_walkthrough fails if an excerpt drifts (refill line numbers with a script, never by hand). README count 218.
+DOCS (2026-12-09): README, RUNBOOK (Step 12 now 3 policies; Step 14 rewritten; 2 troubleshooting entries) and WALKTHROUGH (Stop 10 expanded) describe both labs. Pages site shows only the SQS lab. README count 218.
 FIXED (2026-11-30): test_the_real_record_says_wait pinned the record's state and, run at the start of the nightly, failed it (run 46527683547) so no lab ran; now checks the rule. Safety teardown only runs once credentials were configured.
 ATTRIBUTION (2026-11-30): .githooks/commit-msg strips AI co-author trailers (core.hooksPath set in this clone; set it in any new clone); test_no_ai_attribution fails CI on any offending commit (full-history checkout).

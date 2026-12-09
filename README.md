@@ -9,9 +9,17 @@ it down, and verify nothing survived.
 To see how the code fits together, follow [WALKTHROUGH.md](WALKTHROUGH.md), a
 guided tour of the important files.
 
-`python -m harness.run` provisions the lab, runs the steps extracted from
-`lab/sqs-retry/lab.md`, asserts them, tears down and verifies, in about eight
-minutes. `HANDOFF.md` has what is done, what failed and what is next.
+Two labs, each tested nightly against real AWS:
+
+- **`lab/sqs-retry/`**: retrying a failed download with SQS and a
+  dead-letter queue. `python -m harness.run`.
+- **`lab/lambda-dynamodb/`**: Lambda functions that read and write DynamoDB,
+  with a deliberate `AccessDeniedException` fixed by least privilege and a
+  conditional write. `python -m harness.run --lab lambda-dynamodb`.
+
+Each run provisions the lab, runs the steps extracted from its `lab.md`,
+asserts them, tears down and verifies. `HANDOFF.md` has what is done, what
+failed and what is next.
 
 <!-- phases:start -->
 **5 of 5 phases done.** Each line is checked against the repository and `health/health.jsonl`, not asserted.
@@ -37,10 +45,13 @@ describe does.
 
 ## Lab health
 
-Published after every nightly run at
-**<https://johnallred.github.io/coldlab/>** (a copy of this repository
-publishes its own, on its own Pages site), generated from the same record as
-the figures below.
+The figures below are the SQS lab's. Published after every nightly run of
+that lab at **<https://johnallred.github.io/coldlab/>** (a copy of this
+repository publishes its own, on its own Pages site), generated from the same
+record. The Lambda and DynamoDB lab keeps its own record in
+`health/lambda-dynamodb/`, and its generated figures are in
+[`lab/lambda-dynamodb/README.md`](lab/lambda-dynamodb/README.md); the Pages
+site does not show it yet.
 
 <!-- health:start -->
 - Runs: **19**
@@ -92,7 +103,9 @@ gets blamed on the student.
 | `bootstrap/learner-role-lambda-dynamodb.yaml` | The second lab's learner role, with a boundary of its own because that lab needs two IAM actions |
 | `.github/workflows/lambda-dynamodb-health.yml` | Runs the second lab against real AWS nightly, thirty minutes after the first |
 
-## The lab
+## The labs
+
+### Retrying with SQS (`lab/sqs-retry/`)
 
 One concept, one observable result. A message is delivered, the partner refuses
 it until the receive count reaches the message's `fail_until`, and the student
@@ -104,6 +117,27 @@ endpoint, so the lab needs no public URL, and the failure is driven by SQS's own
 `ApproximateReceiveCount`. That is deliberate: the counter is the thing being
 taught, so the lab should not hide it in a table of its own.
 
+### Lambda with DynamoDB (`lab/lambda-dynamodb/`)
+
+Five objectives in about sixty minutes, each scored by the harness as its own
+check: store and query items by key, deploy a function that writes, diagnose
+a function that fails with `AccessDeniedException`, fix it by granting one
+action on one table, and stop a retried request from overwriting data with a
+conditional write.
+
+The stack provides only a table and two roles. The learner creates the
+functions with the `aws` CLI, so the lab is mostly the learner's own work and
+the harness runs exactly what the learner types. The reader role can read one
+item but not query, which is the deliberate failure; a permissions boundary on
+both roles caps what the learner's fix can grant.
+
+Its first three automated runs failed in the same place, and the cause was
+not in the lab: a new IAM permission took about five minutes to reach the
+running function, and the harness had stopped waiting at three. The policy
+was right every time, while the error kept saying no policy allowed the
+action. The lab now tells learners to expect that wait rather than widen the
+policy, and the harness waits up to ten minutes.
+
 ## Running the harness
 
 ```bash
@@ -111,7 +145,7 @@ pip install -r harness/requirements.txt
 
 python -m harness.run              # provision, run, assert, tear down, record
 python -m harness.run --keep       # leave it running, for debugging
-python -m harness.run --lab lambda-dynamodb   # the second lab
+python -m harness.run --lab lambda-dynamodb   # the Lambda and DynamoDB lab
 
 python -m harness.report           # regenerate HEALTH.md and the README's figures
 python -m harness.phases           # regenerate the README's phase status
@@ -122,6 +156,14 @@ python -m unittest discover -s harness/tests -t .   # 218 tests, no AWS needed
 
 `python -m harness.run` needs the `aws` and `cdk` CLIs and working
 credentials. The tests need neither.
+
+The SQS lab runs through `harness/run.py`, unchanged since it was the only
+lab. Any other lab runs through `harness/labrun.py`, the same loop with the
+lab-specific parts in a module under `harness/labs/`: which stack outputs to
+read, which conditions to poll, what each objective means as a check, and how
+to clean up what a learner creates outside the stack. Each lab writes its own
+record, `health/<lab>/health.jsonl`, so one lab's runs never count for the
+other.
 
 Teardown runs in a `finally` block. A failed assertion, a timeout or a crash
 still destroys the stack, because a harness that leaks cost when it fails leaks
@@ -190,9 +232,16 @@ lab version is a hash of the files a learner uses (the lab document and the
 stack it deploys, not the harness or `expected.yaml`), every run records the
 version it tested, and `python -m harness.publish promote` copies a version into
 `published/` only after three consecutive passing runs against that exact
-content. The nightly workflow runs it after each run, so promotion happens on
-evidence without anyone deciding it, and `published/sqs-retry/channels.json`
-records which version learners get and why. `python -m harness.publish rollback
+content. Each lab's nightly workflow runs it after each run, so promotion
+happens on evidence without anyone deciding it, and
+`published/<lab>/channels.json` records which version learners get and why.
+For the second lab, add `--lab lambda-dynamodb --record
+health/lambda-dynamodb/health.jsonl` to each `publish` command.
+
+A new lab is run by hand until it has three passes, and only then given a
+schedule, so a lab that has never worked in AWS cannot turn the nightly run
+red. The Lambda and DynamoDB lab did that on 2026-12-09 and was promoted the
+same day. `python -m harness.publish rollback
 REASON` points learners back at the previous copy.
 
 Because a version must pass before it is published, a published version that
@@ -223,10 +272,24 @@ policies say. The check names that finding; `--strict` fails on it. The fixes
 are to re-bootstrap with `--cloudformation-execution-policies` scoped to the
 lab's services, or to provision the stack for learners so they never deploy.
 
+The Lambda and DynamoDB lab has its own learner role, `coldlab-learner-ddb`
+from `bootstrap/learner-role-lambda-dynamodb.yaml`, with a boundary of its
+own. The shared boundary denies all of IAM, and that lab needs two IAM
+actions: passing a role to Lambda, and writing one inline policy onto the
+reader role. The new boundary allows exactly those, only on the lab's roles
+and only to Lambda, and explicitly denies the routes around them: detaching
+or rewriting the function roles' boundary, attaching a managed policy, and
+creating roles, users or keys. Its list is
+`lab/lambda-dynamodb/sandbox.yaml`; test it with `python -m harness.sandbox
+--lab lambda-dynamodb --role coldlab-learner-ddb --stack ColdlabLambdaDdb`. A
+line in that list can carry request context, such as
+`iam:PassedToService`, which the simulator needs to evaluate a conditioned
+policy.
+
 ## The lab document is the step list
 
 The harness holds no copy of the lab's commands. `harness/extract.py` reads
-`lab/sqs-retry/lab.md` and runs the commands a student is told to type, so the
+each lab's `lab.md` and runs the commands a student is told to type, so the
 document and the thing being tested cannot drift apart. A lab that quietly
 stops matching its instructions still passes every test you would normally
 write, and that is the failure this prevents.
@@ -255,6 +318,14 @@ block holding more than one command. Every one of those rules encodes something
 a real run measured, so each exists to stop a plausible edit to `lab.md` from
 quietly testing less than it claims.
 
+Those dead-letter rules belong to the SQS lab. Every lab gets the shared
+rules (no bare `sleep`, only pollable conditions, unique step names), and a
+lab's module adds its own. The Lambda and DynamoDB lab's reject a command
+without `--region "$REGION"`, a function created without the tag the teardown
+check searches for, an invocation whose reply is not written to a file, a
+wildcard grant, and a grant that is not followed by an update to the
+function before it is invoked again.
+
 The migration was also the test of Phase 2's step model: the extracted steps
 have the same names, order, exit codes and wait conditions as the hardcoded
 list, and `run.py` needed two lines changed, both to pass `REGION` into the
@@ -264,23 +335,30 @@ environment the lab's commands read.
 
 All four phases are built, so what is missing is no longer code.
 
-**Runs.** The scheduled workflow has fired once. `health/health.jsonl` holds a
-handful of records, which is enough to prove the loop closes and not enough to
-say anything about reliability. The flake rate this whole design points at is
-the figure most in need of time, and it cannot be hurried.
+**Runs of the second lab.** The SQS lab has weeks of nightly runs; the
+Lambda and DynamoDB lab joined the schedule on 2026-12-09 with a handful. Its
+flake rate, and whether its five-minute IAM wait holds steady, need time and
+cannot be hurried.
 
-**Promotion of the two advisory checks.** The redrive tolerance is still a
-guess, and it stays advisory until the record can set a band. See *Gating and
-advisory checks* above.
+**The redrive tolerance decision, acted on.** `python -m harness.tolerance`
+now says the record supports promoting the redrive check to gating, with a
+band it computes from the observations. The check is still advisory: the
+record answers the question, and the change is still to be made. See
+*Gating and advisory checks* above.
 
-**A real failure since the last fix.** Both recorded failures predate the
-change that keeps a run's partial measurements when it aborts. That fix is
-unit-tested but has never been exercised by an actual failed run, so the next
-genuine failure is also a test of the diagnostics.
+**A real SQS failure since the last fix.** Both of the SQS lab's recorded
+failures predate the change that keeps a run's partial measurements when it
+aborts. The second lab's first three runs did fail, and their records kept
+what was measured before the abort, which is how the slow IAM wait was found;
+but they ran through `labrun.py`, so `run.py`'s version of that fix is still
+unexercised by a real failure.
 
 ## What a run costs
 
-Measured 2026-11-23 from four recorded runs. **Resource cost is not the
+Measured 2026-11-23 from four recorded runs of the SQS lab. The Lambda and
+DynamoDB lab has not been costed; its runs are about the same length, and
+about five minutes of each is waiting for IAM, which costs runner time and no
+AWS resources. **Resource cost is not the
 constraint, and that is the finding.**
 
 ### Method, and why not the bill
@@ -368,8 +446,11 @@ personal account and is not attempted: the harness isolates by stack name and
 tag instead. Account vending is the production shape, and the hardest part of
 the problem, and nothing here shows it.
 
-**One lab, not a catalog.** The harness is written so that a second lab is a
-directory rather than a rewrite, and then it stops. Nothing here proves it
+**Two labs, not a catalog.** The harness was written so that a second lab
+would be a directory rather than a rewrite. In practice the second lab was a
+directory plus a module in `harness/labs/`, a generic run loop, and its own
+learner role and CI policy, because it has learners create resources and
+write IAM policy, which the first never did. Nothing here proves the harness
 scales to hundreds, and the arithmetic above is arithmetic rather than
 evidence.
 

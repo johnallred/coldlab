@@ -510,7 +510,9 @@ aws cloudformation deploy \
     LabBucketPrefix=coldlabsqsretry
 ```
 
-**Check:** two inline policies, and the provider still there.
+**Check:** three inline policies (`AssumeCdkBootstrapRoles`,
+`RunAndVerifyTheLab` and `RunAndVerifyTheLambdaDynamodbLab`, the last for
+Step 14), and the provider still there.
 
 ```bash
 aws iam list-role-policies --role-name coldlab-ci-coldlab
@@ -568,13 +570,19 @@ learner's sandbox*, not a failure of this step.
 
 ## Step 14. The second lab, Lambda with DynamoDB
 
-`lab/lambda-dynamodb/` has never run in AWS. Its harness is tested offline,
-and every value in its `expected.yaml` is derived rather than measured, so
-this step is where it first meets the service.
+`lab/lambda-dynamodb/` is a sixty-minute lab in which learners create two
+Lambda functions against a DynamoDB table, fix a deliberate
+`AccessDeniedException` with a one-action policy, and add a conditional
+write. It has its own stack, `ColdlabLambdaDdb`, deployed from
+`lab/lambda-dynamodb/infra/`, its own workflow,
+`.github/workflows/lambda-dynamodb-health.yml`, and its own record in
+`health/lambda-dynamodb/`. In this repository it has run nightly since
+2026-12-09.
 
-The CI role needs the lab's own policy, `RunAndVerifyTheLambdaDynamodbLab`,
-which is in `bootstrap/oidc-role.yaml` under a new parameter. Redeploy with
-every parameter stated, the new one included:
+**The CI role.** The lab's permissions are the `RunAndVerifyTheLambdaDynamodbLab`
+policy, which Step 12 already deployed if you followed it after this lab was
+added. If your `coldlab-oidc` stack is older, redeploy it with every
+parameter stated, the lab's stack name included:
 
 ```bash
 aws cloudformation deploy \
@@ -591,14 +599,15 @@ aws cloudformation deploy \
     LabBucketPrefix=coldlabsqsretry
 ```
 
-**Check:** three inline policies now.
+**Check:** three inline policies.
 
 ```bash
 aws iam list-role-policies --role-name coldlab-ci-coldlab
 ```
 
-Then run the lab by hand. It has no schedule, on purpose, so it cannot turn
-the nightly run red before it has ever passed:
+**A first run, by hand.** The workflow has a nightly schedule (09:47 UTC,
+thirty minutes after the SQS lab), but in a fresh copy prove it once by hand
+before trusting the schedule:
 
 ```bash
 gh workflow run lambda-dynamodb-health.yml
@@ -606,24 +615,34 @@ sleep 600
 gh run list --workflow=lambda-dynamodb-health.yml --limit 1
 ```
 
-**Check:** the record lands in `health/lambda-dynamodb/`, and the run's log
-lists five `objective.` checks and three `teardown.` checks. A failed
-objective names what it saw, which is the first measurement of that value:
-if the lab is right and `expected.yaml` is wrong, fix the file and change the
-value's tag to `measured`.
+**Check:** green, and a new commit from `github-actions[bot]` adding a line
+to `health/lambda-dynamodb/health.jsonl` and regenerating
+`health/lambda-dynamodb/HEALTH.md` and the health block in
+`lab/lambda-dynamodb/README.md`. The run's log lists five `objective.` checks
+and three `teardown.` checks, all passing.
 
-Repeat until `python -m harness.publish status --lab lambda-dynamodb --record
-health/lambda-dynamodb/health.jsonl` reports three passes on one version, then
-give the workflow a schedule. The project's own copy did this on 2026-12-09
-and now runs nightly at 09:47 UTC.
+**Expect a five-minute wait in the middle.** After the lab grants the reader
+role `dynamodb:Query`, the function keeps being refused for about five
+minutes before the permission reaches it. Every passing run has waited 314 to
+318 seconds; the harness allows 600. The first three runs of this lab failed
+only because they stopped waiting at 180, with exactly the right policy
+attached. If a run fails at `wait for the new permission to take effect`, the
+record's `measurements.diagnostics` shows the function's last reply and what
+IAM's policy simulator said about the call.
 
-Expect the step that waits for the reader role's new permission to take
-about five minutes. Every passing run so far has waited 314 to 318 seconds;
-the first three runs failed only because they stopped waiting at 180.
+**Publishing.** The workflow promotes a version to `published/lambda-dynamodb/`
+after three consecutive passes on it, as for the SQS lab. To see where a copy
+stands:
 
-The lab's learner role has a boundary of its own, because the shared one
-denies all of IAM and this lab needs `iam:PassRole` and `iam:PutRolePolicy`.
-Deploy it and test it the same way as Step 13:
+```bash
+python -m harness.publish status --lab lambda-dynamodb \
+  --record health/lambda-dynamodb/health.jsonl
+```
+
+**The learner's sandbox.** This lab's learner role has a boundary of its own,
+because the shared one denies all of IAM and this lab needs `iam:PassRole` and
+`iam:PutRolePolicy`. Deploy it and test it the same way as Step 13, with your
+own administrator credentials:
 
 ```bash
 aws cloudformation deploy \
@@ -637,7 +656,9 @@ python -m harness.sandbox --lab lambda-dynamodb --role coldlab-learner-ddb \
 ```
 
 **Check:** `31 of 31 requirements hold`, with the same `RISK deployer` line
-as Step 13 while the CDK execution role has `AdministratorAccess`.
+as Step 13 while the CDK execution role has `AdministratorAccess`. Six of the
+denials should read `explicitDeny`: those are the escalation routes the
+boundary closes by name.
 
 ## If something goes wrong
 
@@ -705,6 +726,22 @@ as Step 13 while the CDK execution role has `AdministratorAccess`.
   parameter is not "unchanged", it is "reset". State them all, every time.
 - **Step 8 fails on permissions.** You are probably not bootstrapped. Go back
   to Step 7.
+- **Step 14's `cdk destroy` fails on the reader role.** The learner's
+  `AllowQuery` inline policy is still attached. IAM will not delete a role
+  that still has inline policies, and CloudFormation did not create this one,
+  so it does not remove it. The harness removes it before destroying; by
+  hand, remove it and retry:
+
+  ```bash
+  aws iam delete-role-policy --role-name ColdlabLambdaDdb-reader --policy-name AllowQuery
+  cd lab/lambda-dynamodb/infra && cdk destroy
+  ```
+- **Step 14 fails waiting for the new permission.** Read
+  `measurements.diagnostics` in the run's line of
+  `health/lambda-dynamodb/health.jsonl` before changing anything. If the
+  function's last reply is still `AccessDeniedException` and the simulator
+  says `allowed`, the permission was on its way and the wait was too short:
+  raise the timeout in `lab/lambda-dynamodb/lab.md`, do not widen the policy.
 - **Step 10 leaves the bucket behind.** The bucket is set to auto-delete its
   objects, but a bucket with a failed delete stays. Empty it and rerun
   `cdk destroy`.
@@ -714,10 +751,14 @@ as Step 13 while the CDK execution role has `AdministratorAccess`.
 Nothing more to set up. From here the lab looks after itself, and the work is
 reading what it records:
 
-- **Every night** the `Lab health` workflow deploys the lab, runs it, checks it,
-  tears it down and commits the result to `health/health.jsonl`.
+- **Every night** the `Lab health` workflow deploys the SQS lab, runs it,
+  checks it, tears it down and commits the result to `health/health.jsonl`.
+  Thirty minutes later `Lab health (lambda-dynamodb)` does the same for the
+  second lab, into `health/lambda-dynamodb/`.
 - **The health page** at <https://johnallred.github.io/coldlab/> (or your own
-  repository's Pages site) is regenerated after each run. If it does not
+  repository's Pages site) is regenerated after each SQS run. It does not
+  show the second lab yet; that lab's figures are in
+  `lab/lambda-dynamodb/README.md`. If it does not
   appear, Pages needs turning on once: **Settings → Pages → Source: GitHub
   Actions**, without choosing a suggested workflow, then run `Health page` by
   hand from the Actions tab.
