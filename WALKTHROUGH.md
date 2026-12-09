@@ -25,7 +25,7 @@ version of the lab, that version is copied to `published/` for learners.
 
 ```text
 lab/sqs-retry/         the lab itself
-lab/lambda-dynamodb/   a second lab, with its own stack in infra/ (run by hand until 3 passes)
+lab/lambda-dynamodb/   a second lab, with its own stack in infra/, run nightly
   lab.md               the instructions a student follows
   expected.yaml        the results the lab promises, as measured
   sandbox.yaml         what a learner must and must not be able to do
@@ -287,8 +287,8 @@ MAX_RECEIVE_COUNT = 3
 
 ## Stop 10: a second lab
 
-`lab/lambda-dynamodb/` is a second lab, run by hand until it has three passes
-in AWS. `run.py` hands it to `harness/labrun.py`, which runs the same loop
+`lab/lambda-dynamodb/` is a second lab, published and run nightly since it
+passed three times in a row. `run.py` hands it to `harness/labrun.py`, which runs the same loop
 with the lab-specific parts in `harness/labs/lambda_dynamodb.py`. That module
 turns each of the lab's learning objectives into one check, so a failed run
 says which objective broke:

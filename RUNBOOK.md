@@ -614,7 +614,12 @@ value's tag to `measured`.
 
 Repeat until `python -m harness.publish status --lab lambda-dynamodb --record
 health/lambda-dynamodb/health.jsonl` reports three passes on one version, then
-give the workflow a schedule.
+give the workflow a schedule. The project's own copy did this on 2026-12-09
+and now runs nightly at 09:47 UTC.
+
+Expect the step that waits for the reader role's new permission to take
+about five minutes. Every passing run so far has waited 314 to 318 seconds;
+the first three runs failed only because they stopped waiting at 180.
 
 The lab's learner role has a boundary of its own, because the shared one
 denies all of IAM and this lab needs `iam:PassRole` and `iam:PutRolePolicy`.

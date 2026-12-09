@@ -1,13 +1,17 @@
 name: Lab health (lambda-dynamodb)
 
-# The second lab, run by hand. It has no schedule on purpose: a new lab joins
-# the nightly run only after three passing runs against one version, so a lab
-# that has never worked in AWS cannot turn the nightly run red. When
-# `python -m harness.publish status --lab lambda-dynamodb --record
-# health/lambda-dynamodb/health.jsonl` reports three passes, add a schedule
-# here (a different minute from lab-health.yml) or fold it into that workflow.
+# The second lab, nightly since 2026-12-09. It ran by hand first and joined
+# the schedule only after three consecutive passes against one version
+# (6a402782293a, promoted that day), so a lab that had never worked in AWS
+# could not turn the nightly run red.
 
 on:
+  schedule:
+    # 09:47 UTC, thirty minutes after the SQS lab's 09:17. Both share the
+    # lab-health concurrency group, so if the SQS run is slow this one queues
+    # behind it rather than overlapping. An odd minute for the same reason as
+    # there: runners are busiest on the hour.
+    - cron: "47 9 * * *"
   workflow_dispatch:
 
 permissions:
