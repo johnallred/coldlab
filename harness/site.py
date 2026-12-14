@@ -308,7 +308,7 @@ def render(records: list[dict], notes: dict[str, str] | None = None,
     """
     labs = [(LABS[0], records, notes)] + list(more or [])
     body = [
-        "<h1>coldlab lab health</h1>",
+        "<h1>John Allred's AWS lab health</h1>",
         '<p class="lede">'
         + ("One hands-on AWS lab" if len(labs) == 1
            else f"{len(labs)} hands-on AWS labs")
@@ -336,7 +336,7 @@ def render(records: list[dict], notes: dict[str, str] | None = None,
                     f'Source: <a href="{REPO}">{esc(REPO)}</a>.</footer>')
     return ("<!DOCTYPE html>\n<html lang=en>\n<head>\n<meta charset=utf-8>\n"
             '<meta name=viewport content="width=device-width, initial-scale=1">\n'
-            "<title>coldlab lab health</title>\n"
+            "<title>John Allred's AWS lab health</title>\n"
             '<meta name=description content="Nightly health of hands-on AWS labs: '
             'pass rate, duration, flaky checks and every recorded run.">\n'
             f"<style>{STYLE}</style>\n</head>\n<body>\n<main>\n"
