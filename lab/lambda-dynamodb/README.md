@@ -26,9 +26,9 @@ hand.
 ## Health
 
 <!-- health:start -->
-- Runs: **12**
-- Pass rate: **75%** (9 of 12)
-- Median duration: **491s**
+- Runs: **13**
+- Pass rate: **77%** (10 of 13)
+- Median duration: **492s**
 - Checks that have both passed and failed: `objective.conditional_write`, `objective.least_privilege_fix`, `run.completed`
 
 Generated from [`../../health/lambda-dynamodb/health.jsonl`](../../health/lambda-dynamodb/health.jsonl) by `python -m harness.report`. Full table in [`../../health/lambda-dynamodb/HEALTH.md`](../../health/lambda-dynamodb/HEALTH.md).
