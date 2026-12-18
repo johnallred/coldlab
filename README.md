@@ -56,11 +56,11 @@ record in `health/lambda-dynamodb/`, and its generated figures are in
 [`lab/lambda-dynamodb/README.md`](lab/lambda-dynamodb/README.md).
 
 <!-- health:start -->
-- Runs: **27**
-- Pass rate: **93%** (25 of 27)
-- Median duration: **450s**
+- Runs: **28**
+- Pass rate: **93%** (26 of 28)
+- Median duration: **451s**
 - Checks that have both passed and failed: `run.completed`
-- Redrive tolerance: **promote** (25 observations across 22 days, band 66-235s)
+- Redrive tolerance: **promote** (26 observations across 23 days, band 66-235s)
 
 Generated from [`health/health.jsonl`](health/health.jsonl) by `python -m harness.report`. Full table in [`health/HEALTH.md`](health/HEALTH.md).
 <!-- health:end -->
